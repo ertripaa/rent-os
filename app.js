@@ -1,11 +1,12 @@
 /* ==========================================================================
-   RentOS v0.7 — Lógica principal (JavaScript Vanilla clásico)
+   RENT//OS v0.8 — Lógica principal (JavaScript Vanilla clásico)
+   Un solo archivo para escritorio (completo) y móvil (Modo Rápido).
    Persistencia 100% local en localStorage, sin módulos ni dependencias.
    ========================================================================== */
 (function () {
   "use strict";
 
-  var APP_VERSION = "v0.7";
+  var APP_VERSION = "v0.8";
   var THEME_SCHEMA_VERSION = 2;
   var STORAGE_DATA_KEY = "rentos_v05_data"; // Conserva intactos todos los datos existentes
   var STORAGE_SETTINGS_KEY = "rentos_v05_settings";
@@ -40,7 +41,8 @@
     history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><path d="M3 3v5h5M12 7v5l3 2"></path>',
     undo: '<path d="M9 14 4 9l5-5"></path><path d="M4 9h10a6 6 0 0 1 0 12h-3"></path>',
     palette: '<circle cx="12" cy="12" r="9"></circle><circle cx="8.5" cy="10.5" r="1"></circle><circle cx="12" cy="8" r="1"></circle><circle cx="15.5" cy="10.5" r="1"></circle><path d="M12 21a2.5 2.5 0 0 1 0-5c1.4 0 1.8-.9 1.4-1.7"></path>',
-    sliders: '<path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4"></path><circle cx="16" cy="6" r="2"></circle><circle cx="8" cy="12" r="2"></circle><circle cx="14" cy="18" r="2"></circle>'
+    sliders: '<path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4"></path><circle cx="16" cy="6" r="2"></circle><circle cx="8" cy="12" r="2"></circle><circle cx="14" cy="18" r="2"></circle>',
+    phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.9.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"></path>'
   };
 
   function icon(name, size) {
@@ -184,6 +186,8 @@
     finIncludeGeneral: true,
     finEditingExpenseId: null,
     settingsTab: "colors",
+    settingsOpen: false,
+    quickMonth: getCurrentYearMonth(),
     settings: null,
     data: null,
     resDraft: null,
@@ -503,6 +507,14 @@
     return DEPOSIT_OPTIONS[0];
   }
 
+  function getDepositLongLabel(status) {
+    if (status === "pendiente") return "Fianza pendiente";
+    if (status === "retenida") return "Fianza pagada";
+    if (status === "devuelta") return "Fianza devuelta";
+    if (status === "parcial") return "Fianza devuelta en parte";
+    return "Sin fianza";
+  }
+
   function getPendingAmount(res) {
     if (!res || res.type === "block") return 0;
     return fromCents(Math.max(0, toCents(res.totalPrice) - toCents(res.paidAmount)));
@@ -589,7 +601,8 @@
       currency: "€",
       checkInTime: "15:00",
       checkOutTime: "11:00",
-      defaultDeposit: 200
+      defaultDeposit: 200,
+      mobileFullSections: false
     };
   }
 
@@ -983,6 +996,7 @@
     root.setAttribute("data-size", s.size || "normal");
     root.setAttribute("data-cal-density", s.calDensity || "normal");
     root.setAttribute("data-scanlines", s.scanlines ? "on" : "off");
+    root.setAttribute("data-mobile-full", s.mobileFullSections ? "on" : "off");
 
     var metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) metaTheme.setAttribute("content", c.bg);
@@ -1065,6 +1079,7 @@
     document.body.style.overflow = "";
     state.resDraft = null;
     state.confirmCallback = null;
+    state.settingsOpen = false;
     setSettingsTabActive(false);
   }
 
@@ -1105,30 +1120,55 @@
     }
   }
 
-  function switchTab(tab) {
-    state.activeTab = tab;
+  function isMobileView() {
+    return window.innerWidth < 768;
+  }
+
+  function isTabHiddenOnMobile(tab) {
+    return tab === "propiedades" || tab === "finanzas";
+  }
+
+  function mobileFullSectionsEnabled() {
+    return Boolean(state.settings && state.settings.mobileFullSections);
+  }
+
+  function syncTabUI() {
     var tabs = document.querySelectorAll(".nav-tab, .bottom-tab");
     tabs.forEach(function (btn) {
-      btn.classList.toggle("is-active", btn.getAttribute("data-tab") === tab);
+      btn.classList.toggle("is-active", btn.getAttribute("data-tab") === state.activeTab);
     });
     var sections = document.querySelectorAll(".view-section");
     sections.forEach(function (sec) {
-      sec.classList.toggle("is-active", sec.id === "view-" + tab);
+      sec.classList.toggle("is-active", sec.id === "view-" + state.activeTab);
     });
     var main = document.getElementById("main-content");
-    if (main) main.classList.toggle("is-wide", tab === "calendario");
+    if (main) main.classList.toggle("is-wide", state.activeTab === "calendario" && !isMobileView());
+    if (state.settingsOpen) setSettingsTabActive(true);
+  }
+
+  function switchTab(tab) {
+    if (isMobileView() && isTabHiddenOnMobile(tab) && !mobileFullSectionsEnabled()) {
+      tab = "panel";
+    }
+    state.activeTab = tab;
+    syncTabUI();
     window.scrollTo(0, 0);
     renderActiveView();
   }
 
   function renderActiveView() {
+    if (isMobileView() && isTabHiddenOnMobile(state.activeTab) && !mobileFullSectionsEnabled()) {
+      state.activeTab = "panel";
+      syncTabUI();
+    }
     syncGlobalPropSelect();
     var container = document.getElementById("view-" + state.activeTab);
     if (!container) return;
     try {
-      if (state.activeTab === "panel") container.innerHTML = buildPanelHTML();
-      else if (state.activeTab === "calendario") container.innerHTML = buildCalendarHTML();
-      else if (state.activeTab === "clientes") container.innerHTML = buildClientsHTML();
+      var mobile = isMobileView();
+      if (state.activeTab === "panel") container.innerHTML = mobile ? buildMobilePanelHTML() : buildPanelHTML();
+      else if (state.activeTab === "calendario") container.innerHTML = mobile ? buildMobileFechasHTML() : buildCalendarHTML();
+      else if (state.activeTab === "clientes") container.innerHTML = mobile ? buildMobileClientsHTML() : buildClientsHTML();
       else if (state.activeTab === "propiedades") container.innerHTML = buildPropertiesHTML();
       else if (state.activeTab === "finanzas") container.innerHTML = buildFinancesHTML();
     } catch (err) {
@@ -1242,6 +1282,232 @@
     return '<div class="progress-track" role="progressbar" aria-valuenow="' + clamped + '" aria-valuemin="0" aria-valuemax="100">' +
       '<div class="progress-fill" style="width:' + clamped + '%"></div>' +
     "</div>";
+  }
+
+  /* ========================================================================
+     MODO RÁPIDO MÓVIL (< 768px): Inicio, Fechas y Clientes sencillos
+     ======================================================================== */
+  function buildMobilePanelHTML() {
+    var ym = state.quickMonth || getCurrentYearMonth();
+    var m = computeMetrics("month", ym, "all", true);
+    var occPct = computeMonthOccupancyPct(ym, "all");
+    var today = todayISO();
+
+    var upcoming = state.data.reservations.filter(function (r) {
+      return r.type !== "block" && r.checkIn >= today;
+    }).sort(function (a, b) {
+      return a.checkIn.localeCompare(b.checkIn) || (a.checkOut || "").localeCompare(b.checkOut || "");
+    }).slice(0, 3);
+
+    var upcomingHTML = upcoming.length === 0
+      ? '<div class="quick-empty">No hay próximas entradas apuntadas.</div>'
+      : upcoming.map(function (r) {
+          var prop = getProperty(r.propertyId);
+          return '<div class="quick-arrival-card">' +
+            '<span class="color-dot" style="background:' + escapeHTML(prop ? prop.color : "#8A909E") + '"></span>' +
+            '<div class="quick-arrival-main">' +
+              '<div class="quick-arrival-name">' + escapeHTML(r.clientName) + "</div>" +
+              '<div class="quick-arrival-meta">' + escapeHTML(formatDateES(r.checkIn)) + " – " + escapeHTML(formatDateES(r.checkOut)) + "</div>" +
+              '<div class="quick-arrival-prop">' + escapeHTML(prop ? prop.name : "Vivienda") + "</div>" +
+            "</div>" +
+          "</div>";
+        }).join("");
+
+    return (
+      '<div class="quick-panel">' +
+        '<div class="quick-month-bar">' +
+          '<button type="button" class="quick-month-btn" data-action="quick-month-nav" data-dir="-1" aria-label="Mes anterior">◀</button>' +
+          '<span class="quick-month-label">' + escapeHTML(MONTHS_ES[ym.m] + " " + ym.y) + "</span>" +
+          '<button type="button" class="quick-month-btn" data-action="quick-month-nav" data-dir="1" aria-label="Mes siguiente">▶</button>' +
+        "</div>" +
+        '<div class="quick-kpi-grid">' +
+          '<div class="quick-kpi-card">' +
+            '<span class="quick-kpi-label">Cobrado</span>' +
+            '<span class="quick-kpi-value">' + formatMoneyHTML(m.collected) + "</span>" +
+          "</div>" +
+          '<div class="quick-kpi-card">' +
+            '<span class="quick-kpi-label">Por cobrar</span>' +
+            '<span class="quick-kpi-value">' + formatMoneyHTML(m.pending) + "</span>" +
+          "</div>" +
+          '<div class="quick-kpi-card">' +
+            '<span class="quick-kpi-label">Ocupación</span>' +
+            '<span class="quick-kpi-value">' + occPct + '<span class="money-dec">%</span></span>' +
+            buildProgressBarHTML(occPct) +
+          "</div>" +
+          '<div class="quick-kpi-card">' +
+            '<span class="quick-kpi-label">Gastos</span>' +
+            '<span class="quick-kpi-value">' + formatMoneyHTML(m.expenses) + "</span>" +
+          "</div>" +
+        "</div>" +
+        '<div class="quick-actions">' +
+          '<button type="button" class="btn btn-primary quick-action-btn" data-action="new-res">' + icon("plus", 20) + "<span>Añadir fechas</span></button>" +
+          '<button type="button" class="btn btn-secondary quick-action-btn" data-action="new-client">' + icon("plus", 20) + "<span>Añadir cliente</span></button>" +
+        "</div>" +
+        '<div class="quick-arrivals">' +
+          '<h2 class="quick-section-title">Próximas entradas</h2>' +
+          upcomingHTML +
+        "</div>" +
+      "</div>"
+    );
+  }
+
+  function buildMobileFechasHTML() {
+    var cursorP = parseISODate(state.calCursor) || parseISODate(todayISO());
+    var today = todayISO();
+    var firstISO = toISODate(cursorP.y, cursorP.m, 1);
+    var startOffset = getWeekdayMon0(firstISO);
+    var daysInMonth = getDaysInMonth(cursorP.y, cursorP.m);
+    var totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
+    var reservations = state.data.reservations;
+    var selISO = state.calSelectedDay || today;
+
+    var weekdaysHTML = WEEKDAYS_SHORT_ES.map(function (w) {
+      return '<div class="m-cal-weekday">' + w + "</div>";
+    }).join("");
+
+    var cellsHTML = "";
+    for (var i = 0; i < totalCells; i++) {
+      var dayNum = i - startOffset + 1;
+      var iso = toISODate(cursorP.y, cursorP.m, dayNum);
+      var p = parseISODate(iso);
+      var isOther = p.m !== cursorP.m;
+      var isToday = iso === today;
+      var isSelected = iso === selISO;
+      var dayEvents = reservations.filter(function (r) { return isDateInBooking(iso, r); });
+      var dots = dayEvents.slice(0, 4).map(function (r) {
+        var prop = getProperty(r.propertyId);
+        var col = r.type === "block" ? "#8A909E" : (prop ? prop.color : "#8A909E");
+        return '<span class="m-cal-dot" style="background:' + escapeHTML(col) + '"></span>';
+      }).join("");
+      cellsHTML +=
+        '<button type="button" class="m-cal-day' +
+          (isOther ? " is-other" : "") +
+          (isToday ? " is-today" : "") +
+          (isSelected ? " is-selected" : "") +
+          '" data-action="cal-cell-click" data-date="' + iso + '" aria-label="' + escapeHTML(formatDateES(iso)) + '">' +
+          '<span class="m-cal-day-num">' + p.d + "</span>" +
+          '<span class="m-cal-dots">' + dots + "</span>" +
+        "</button>";
+    }
+
+    var selEvents = reservations.filter(function (r) { return isDateInBooking(selISO, r); });
+    selEvents.sort(function (a, b) {
+      if (a.type === "block" && b.type !== "block") return 1;
+      if (b.type === "block" && a.type !== "block") return -1;
+      return (a.checkIn || "").localeCompare(b.checkIn || "");
+    });
+
+    var selCardsHTML = selEvents.length === 0
+      ? '<div class="quick-empty">No hay reservas ni bloqueos el ' + escapeHTML(formatDateES(selISO)) + ".</div>"
+      : selEvents.map(function (r) {
+          var prop = getProperty(r.propertyId);
+          var propName = prop ? prop.name : "Vivienda";
+          var propColor = prop ? prop.color : "#8A909E";
+          if (r.type === "block") {
+            return '<div class="m-day-card" style="border-left-color:#8A909E">' +
+              '<div class="m-day-card-top"><span class="m-day-name">Bloqueo</span><span class="badge badge-muted">Ocupado</span></div>' +
+              '<div class="m-day-prop"><span class="color-dot" style="background:' + escapeHTML(propColor) + '"></span><span>' + escapeHTML(propName) + "</span></div>" +
+              '<div class="m-day-dates">' + escapeHTML(formatDateES(r.checkIn)) + " – " + escapeHTML(formatDateES(r.checkOut)) + "</div>" +
+              (r.notes ? '<div class="m-day-dates">' + escapeHTML(r.notes) + "</div>" : "") +
+              '<button type="button" class="btn btn-secondary m-day-edit" data-action="edit-res" data-id="' + escapeHTML(r.id) + '">' + icon("edit", 15) + "<span>Editar</span></button>" +
+            "</div>";
+          }
+          var pm = getPaymentMeta(getPaymentStatus(r));
+          var dm = getDepositMeta(r.depositStatus);
+          return '<div class="m-day-card" style="border-left-color:' + escapeHTML(propColor) + '">' +
+            '<div class="m-day-card-top">' +
+              '<span class="m-day-name">' + escapeHTML(r.clientName) + "</span>" +
+            "</div>" +
+            '<div class="m-day-prop"><span class="color-dot" style="background:' + escapeHTML(propColor) + '"></span><span>' + escapeHTML(propName) + "</span></div>" +
+            '<div class="m-day-dates">' + escapeHTML(formatDateES(r.checkIn)) + " – " + escapeHTML(formatDateES(r.checkOut)) + "</div>" +
+            '<div class="m-day-badges">' +
+              '<span class="badge ' + pm.badge + '">' + escapeHTML(pm.label) + "</span>" +
+              '<span class="badge ' + dm.badge + '">' + escapeHTML(getDepositLongLabel(r.depositStatus)) + "</span>" +
+            "</div>" +
+            '<button type="button" class="btn btn-secondary m-day-edit" data-action="edit-res" data-id="' + escapeHTML(r.id) + '">' + icon("edit", 15) + "<span>Editar</span></button>" +
+          "</div>";
+        }).join("");
+
+    var monthTitle = MONTHS_ES[cursorP.m] + " " + cursorP.y;
+
+    return (
+      '<div class="m-fechas">' +
+        '<div class="m-fechas-head">' +
+          '<div class="m-month-nav">' +
+            '<button type="button" class="quick-month-btn" data-action="cal-nav" data-dir="-1" aria-label="Mes anterior">◀</button>' +
+            '<span class="m-month-title">' + escapeHTML(monthTitle) + "</span>" +
+            '<button type="button" class="quick-month-btn" data-action="cal-nav" data-dir="1" aria-label="Mes siguiente">▶</button>' +
+          "</div>" +
+          '<button type="button" class="btn btn-secondary m-today-btn" data-action="cal-today">Hoy</button>' +
+        "</div>" +
+        '<button type="button" class="btn btn-primary m-add-dates-btn" data-action="new-res" data-date="' + escapeHTML(selISO) + '">' + icon("plus", 20) + "<span>Añadir fechas</span></button>" +
+        '<div class="m-cal-card">' +
+          '<div class="m-cal-weekdays">' + weekdaysHTML + "</div>" +
+          '<div class="m-cal-days">' + cellsHTML + "</div>" +
+        "</div>" +
+        '<div class="m-day-detail">' +
+          '<div class="m-day-detail-head">' +
+            '<h2 class="m-day-title">' + (selISO === today ? "Hoy · " : "") + escapeHTML(formatDateES(selISO)) + "</h2>" +
+            '<button type="button" class="btn btn-sm btn-primary" data-action="new-res" data-date="' + escapeHTML(selISO) + '">' + icon("plus", 15) + "<span>Añadir</span></button>" +
+          "</div>" +
+          selCardsHTML +
+        "</div>" +
+      "</div>"
+    );
+  }
+
+  function buildMobileClientsHTML() {
+    var search = state.clientsSearch.trim().toLowerCase();
+    var filtered = state.data.clients.filter(function (c) {
+      if (!search) return true;
+      return (c.name || "").toLowerCase().indexOf(search) !== -1 ||
+        (c.phone || "").toLowerCase().indexOf(search) !== -1 ||
+        (c.email || "").toLowerCase().indexOf(search) !== -1 ||
+        (c.dni || "").toLowerCase().indexOf(search) !== -1;
+    });
+    filtered.sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
+
+    var cardsHTML = filtered.length === 0
+      ? '<div class="quick-empty">' + (state.data.clients.length === 0
+          ? "Todavía no hay clientes. Pulsa «Añadir cliente» para apuntar el primero."
+          : "No hay clientes que coincidan con la búsqueda.") + "</div>"
+      : filtered.map(function (c) {
+          var waUrl = buildWhatsAppUrl(c.phone);
+          var phoneHTML = "";
+          if (c.phone) {
+            phoneHTML = waUrl
+              ? '<a class="m-client-phone" href="' + escapeHTML(waUrl) + '" target="_blank" rel="noopener noreferrer">' + icon("phone", 16) + "<span>" + escapeHTML(c.phone) + '</span><span class="m-client-wa">WhatsApp</span></a>'
+              : '<span class="m-client-phone is-plain">' + icon("phone", 16) + "<span>" + escapeHTML(c.phone) + "</span></span>";
+          }
+          return (
+            '<article class="m-client-card">' +
+              '<h3 class="m-client-name">' + escapeHTML(c.name) + "</h3>" +
+              phoneHTML +
+              (c.notes ? '<p class="m-client-note">' + escapeHTML(c.notes) + "</p>" : "") +
+              '<div class="m-client-actions">' +
+                '<button type="button" class="btn btn-primary" data-action="new-res-client" data-id="' + escapeHTML(c.id) + '">' + icon("plus", 18) + "<span>Añadir fechas</span></button>" +
+              "</div>" +
+              '<div class="m-client-actions-ghost">' +
+                '<button type="button" class="btn btn-ghost btn-sm" data-action="edit-client" data-id="' + escapeHTML(c.id) + '">' + icon("edit", 14) + "<span>Editar</span></button>" +
+                '<button type="button" class="btn btn-ghost btn-sm btn-ghost-danger" data-action="delete-client" data-id="' + escapeHTML(c.id) + '">' + icon("trash", 14) + "<span>Borrar</span></button>" +
+              "</div>" +
+            "</article>"
+          );
+        }).join("");
+
+    return (
+      '<div class="quick-clients">' +
+        '<div class="quick-clients-head">' +
+          '<h1 class="section-title">Clientes</h1>' +
+          '<button type="button" class="btn btn-primary m-add-client-btn" data-action="new-client">' + icon("plus", 20) + "<span>Añadir cliente</span></button>" +
+        "</div>" +
+        '<div class="search-wrap m-clients-search">' +
+          '<span class="search-icon">' + icon("search", 17) + "</span>" +
+          '<input type="search" class="input" placeholder="Buscar por nombre o teléfono..." aria-label="Buscar clientes" value="' + escapeHTML(state.clientsSearch) + '" data-input="clients-search">' +
+        "</div>" +
+        '<div class="m-clients-list">' + cardsHTML + "</div>" +
+      "</div>"
+    );
   }
 
   /* ========================================================================
@@ -1789,8 +2055,14 @@
       (state.globalPropFilter !== "all" ? state.globalPropFilter : (activeProps[0] ? activeProps[0].id : (state.data.properties[0] ? state.data.properties[0].id : "")));
 
     if (!existing && !defaultPropId) {
-      showToast("Primero añade una vivienda para poder apuntar reservas.", "warn");
-      switchTab("propiedades");
+      if (isMobileView()) {
+        showToast("Activa «Mostrar todas las secciones» en Ajustes y añade una vivienda.", "warn");
+        switchTab("panel");
+        openSettingsModal();
+      } else {
+        showToast("Primero añade una vivienda para poder apuntar reservas.", "warn");
+        switchTab("propiedades");
+      }
       return;
     }
 
@@ -1902,9 +2174,170 @@
     );
   }
 
+  function renderMobileReservationModal(d) {
+    var prop = getProperty(d.propertyId);
+    var units = getBookingUnits(d.checkIn, d.checkOut);
+    var unitWord = getUnitWord(prop, units);
+    var overlap = findOverlap(d.propertyId, d.checkIn, d.checkOut, d.id);
+    var payMeta = getPaymentMeta(getPaymentStatus(d));
+    var isBlock = d.type === "block";
+
+    var clientOpts = '<option value="">Cliente nuevo (escribir abajo)</option>' +
+      state.data.clients.map(function (c) {
+        return '<option value="' + escapeHTML(c.id) + '"' + (d.clientId === c.id ? " selected" : "") + ">" +
+          escapeHTML(c.name + (c.phone ? " (" + c.phone + ")" : "")) + "</option>";
+      }).join("");
+
+    var overlapHTML = overlap
+      ? '<div class="alert-box alert-danger" id="res-overlap-box"><span><strong>Esas fechas ya están ocupadas</strong> por ' +
+        escapeHTML(overlap.type === "block" ? "un bloqueo" : overlap.clientName) + " (" +
+        escapeHTML(formatDateES(overlap.checkIn)) + " – " + escapeHTML(formatDateES(overlap.checkOut)) + "). Elige otras fechas.</span></div>"
+      : '<div id="res-overlap-box"></div>';
+
+    var priceHint = (prop
+      ? "Tarifa: " + escapeHTML(formatMoney(prop.rate)) + getRateUnit(prop) + " · " + units + " " + unitWord + " · "
+      : "") + "Estado: " + escapeHTML(payMeta.label);
+
+    var bodyHTML =
+      '<div class="m-res-form">' +
+        '<div class="modal-section">' +
+          '<div class="field">' +
+            '<label class="field-label" for="res-prop">Vivienda</label>' +
+            '<select id="res-prop" class="select" data-change="res-prop">' +
+              buildPropOptionsHTML(d.propertyId, false, true) +
+            "</select>" +
+          "</div>" +
+        "</div>" +
+
+        (isBlock
+          ? '<div class="modal-section">' +
+              '<h3 class="modal-section-title">Fechas · ' + units + " " + unitWord + "</h3>" +
+              overlapHTML +
+              '<div class="form-grid">' +
+                '<div class="field">' +
+                  '<label class="field-label" for="res-checkin">Fecha de entrada</label>' +
+                  '<input id="res-checkin" class="input tabular" type="date" value="' + escapeHTML(d.checkIn) + '" data-change="res-date-in">' +
+                "</div>" +
+                '<div class="field">' +
+                  '<label class="field-label" for="res-checkout">Fecha de salida</label>' +
+                  '<input id="res-checkout" class="input tabular" type="date" value="' + escapeHTML(d.checkOut) + '" data-change="res-date-out">' +
+                "</div>" +
+              "</div>" +
+            "</div>" +
+            '<div class="modal-section">' +
+              '<div class="field">' +
+                '<label class="field-label" for="res-notes">Motivo del bloqueo (opcional)</label>' +
+                '<textarea id="res-notes" class="textarea" placeholder="Ej. Uso propio, mantenimiento..." data-input="res-field" data-field="notes">' + escapeHTML(d.notes) + "</textarea>" +
+              "</div>" +
+            "</div>"
+          : '<div class="modal-section">' +
+              '<h3 class="modal-section-title">Cliente</h3>' +
+              '<div class="form-grid">' +
+                '<div class="field">' +
+                  '<label class="field-label" for="res-client-select">Cliente guardado</label>' +
+                  '<select id="res-client-select" class="select" data-change="res-client-pick">' + clientOpts + "</select>" +
+                "</div>" +
+                '<div class="field">' +
+                  '<label class="field-label" for="res-client-name">O escribe un cliente nuevo</label>' +
+                  '<input id="res-client-name" class="input" type="text" placeholder="Nombre y apellidos" value="' + escapeHTML(d.clientName) + '" data-input="res-field" data-field="clientName">' +
+                "</div>" +
+              "</div>" +
+            "</div>" +
+
+            '<div class="modal-section">' +
+              '<h3 class="modal-section-title">Fechas · ' + units + " " + unitWord + "</h3>" +
+              overlapHTML +
+              '<div class="form-grid">' +
+                '<div class="field">' +
+                  '<label class="field-label" for="res-checkin">Fecha de entrada</label>' +
+                  '<input id="res-checkin" class="input tabular" type="date" value="' + escapeHTML(d.checkIn) + '" data-change="res-date-in">' +
+                "</div>" +
+                '<div class="field">' +
+                  '<label class="field-label" for="res-checkout">Fecha de salida</label>' +
+                  '<input id="res-checkout" class="input tabular" type="date" value="' + escapeHTML(d.checkOut) + '" data-change="res-date-out">' +
+                "</div>" +
+              "</div>" +
+            "</div>" +
+
+            '<div class="modal-section">' +
+              '<h3 class="modal-section-title">Personas y precio</h3>' +
+              '<div class="form-grid">' +
+                '<div class="field">' +
+                  '<span class="field-label">Nº de personas</span>' +
+                  '<div class="stepper">' +
+                    '<button type="button" class="stepper-btn" data-action="res-guests" data-delta="-1" aria-label="Una persona menos">−</button>' +
+                    '<span class="stepper-val" id="res-guests-val">' + d.guests + "</span>" +
+                    '<button type="button" class="stepper-btn" data-action="res-guests" data-delta="1" aria-label="Una persona más">+</button>' +
+                  "</div>" +
+                "</div>" +
+                '<div class="field">' +
+                  '<label class="field-label" for="res-total">Precio total (' + escapeHTML(state.settings.currency) + ")</label>" +
+                  '<input id="res-total" class="input tabular fw-bold" type="text" inputmode="decimal" value="' + escapeHTML(formatNumInput(d.totalPrice)) + '" data-input="res-total-manual">' +
+                  '<span class="field-hint">' + priceHint + "</span>" +
+                "</div>" +
+                '<div class="field">' +
+                  '<label class="field-label" for="res-paid">Pagado a cuenta (' + escapeHTML(state.settings.currency) + ")</label>" +
+                  '<input id="res-paid" class="input tabular" type="text" inputmode="decimal" value="' + escapeHTML(formatNumInput(d.paidAmount)) + '" data-input="res-paid">' +
+                "</div>" +
+              "</div>" +
+            "</div>" +
+
+            '<div class="modal-section">' +
+              '<h3 class="modal-section-title">Fianza</h3>' +
+              '<div class="form-grid">' +
+                '<div class="field">' +
+                  '<label class="field-label" for="res-dep-amt">Importe de la fianza (' + escapeHTML(state.settings.currency) + ")</label>" +
+                  '<input id="res-dep-amt" class="input tabular" type="text" inputmode="decimal" value="' + escapeHTML(formatNumInput(d.depositAmount)) + '" data-input="res-field-num" data-field="depositAmount">' +
+                "</div>" +
+                '<div class="field">' +
+                  '<label class="field-label" for="res-dep-status">Estado de la fianza</label>' +
+                  '<select id="res-dep-status" class="select" data-change="res-field-change" data-field="depositStatus">' +
+                    DEPOSIT_OPTIONS.map(function (opt) {
+                      return '<option value="' + opt.value + '"' + (d.depositStatus === opt.value ? " selected" : "") + ">" + opt.label + "</option>";
+                    }).join("") +
+                  "</select>" +
+                "</div>" +
+              "</div>" +
+            "</div>") +
+
+        '<div class="m-res-extra">' +
+          (isBlock
+            ? '<button type="button" class="btn btn-ghost btn-sm" data-action="res-type" data-type="booking">Convertir en reserva de cliente</button>'
+            : '<button type="button" class="btn btn-ghost btn-sm" data-action="res-type" data-type="block">' + icon("archive", 14) + "<span>Es un bloqueo (uso propio)</span></button>") +
+        "</div>" +
+      "</div>";
+
+    var footerHTML =
+      "<div>" +
+        (d.id ? '<button type="button" class="btn btn-ghost btn-ghost-danger" data-action="delete-res" data-id="' + escapeHTML(d.id) + '">' + icon("trash", 15) + "<span>Borrar</span></button>" : "") +
+      "</div>" +
+      '<div class="modal-footer-right">' +
+        '<button type="button" class="btn btn-secondary" data-action="close-modal">Cerrar</button>' +
+        '<button type="button" class="btn btn-primary" data-action="save-res">' + icon("check", 15) + "<span>Guardar</span></button>" +
+      "</div>";
+
+    var modalBody = document.getElementById("modal-body");
+    var prevScroll = modalBody ? modalBody.scrollTop : 0;
+
+    openModal({
+      title: d.id ? (isBlock ? "Editar bloqueo" : "Editar reserva") : "Añadir fechas",
+      size: "lg",
+      className: "modal-quick-res",
+      body: bodyHTML,
+      footer: footerHTML
+    });
+
+    var newBody = document.getElementById("modal-body");
+    if (newBody && prevScroll > 0) newBody.scrollTop = prevScroll;
+  }
+
   function renderReservationModal() {
     var d = state.resDraft;
     if (!d) return;
+    if (isMobileView()) {
+      renderMobileReservationModal(d);
+      return;
+    }
     var prop = getProperty(d.propertyId);
     var units = getBookingUnits(d.checkIn, d.checkOut);
     var unitWord = getUnitWord(prop, units);
@@ -2839,19 +3272,209 @@
      ======================================================================== */
   function openSettingsModal(tab) {
     if (tab) state.settingsTab = tab;
+    state.settingsOpen = true;
     setSettingsTabActive(true);
     renderSettingsModal();
   }
 
-  function renderSettingsModal() {
+  function renderMobileSettingsModal() {
     var s = state.settings;
     var c = s.colors;
 
     var brandHTML =
       '<div class="settings-brand">' +
-        '<img class="settings-brand-logo" src="imagenes/logo-rentos-completo.png" alt="RentOS" width="351" height="420">' +
+        '<img class="settings-brand-logo" src="imagenes/logo-rentos-completo.png" alt="RENT//OS" width="351" height="420">' +
         "<div>" +
-          '<div class="settings-brand-name">RentOS <span class="brand-version">' + escapeHTML(APP_VERSION) + "</span></div>" +
+          '<div class="settings-brand-name">RENT//OS <span class="brand-version">' + escapeHTML(APP_VERSION) + "</span></div>" +
+          '<div class="settings-brand-sub">Tus alquileres, en orden y sin líos.</div>' +
+        "</div>" +
+      "</div>";
+
+    var presetsHTML = THEME_PRESETS.map(function (tp) {
+      return '<button type="button" class="theme-preset-btn" data-action="apply-theme-preset" data-id="' + tp.id + '">' +
+        "<span>" + escapeHTML(tp.name) + "</span>" +
+        '<span class="preset-swatches">' +
+          '<span class="preset-swatch" style="background:' + tp.colors.bg + '"></span>' +
+          '<span class="preset-swatch" style="background:' + tp.colors.panel + '"></span>' +
+          '<span class="preset-swatch" style="background:' + tp.colors.accent + '"></span>' +
+        "</span>" +
+      "</button>";
+    }).join("");
+
+    var accentsHTML = ACCENT_PRESETS.map(function (a) {
+      return '<button type="button" class="accent-btn" data-action="apply-accent" data-color="' + a.hex + '">' +
+        '<span class="color-dot" style="background:' + a.hex + '; border:1px solid rgba(128,128,128,0.3)"></span>' +
+        "<span>" + escapeHTML(a.name) + "</span>" +
+      "</button>";
+    }).join("");
+
+    var colorFields = [
+      { key: "accent", name: "Color de acento" },
+      { key: "bg", name: "Fondo" },
+      { key: "panel", name: "Paneles" },
+      { key: "surface", name: "Tarjetas y campos" },
+      { key: "border", name: "Bordes" },
+      { key: "text", name: "Texto" },
+      { key: "ok", name: "Pagado" },
+      { key: "warn", name: "Pendiente" },
+      { key: "danger", name: "Gastos y avisos" },
+      { key: "info", name: "Fianza e información" }
+    ];
+
+    var pickersHTML = colorFields.map(function (cf) {
+      var val = c[cf.key] || DEFAULT_COLORS[cf.key];
+      return '<div class="color-field">' +
+        '<div class="color-field-meta">' +
+          '<span class="color-field-name">' + escapeHTML(cf.name) + "</span>" +
+        "</div>" +
+        '<div class="color-picker-wrap">' +
+          '<span class="color-hex" id="hex-' + cf.key + '">' + escapeHTML(val.toUpperCase()) + "</span>" +
+          '<input type="color" class="color-input" aria-label="' + escapeHTML(cf.name) + '" value="' + escapeHTML(val) + '" data-input="setting-color" data-key="' + cf.key + '">' +
+        "</div>" +
+      "</div>";
+    }).join("");
+
+    openModal({
+      title: "Ajustes",
+      size: "lg",
+      className: "modal-settings modal-quick-settings",
+      body:
+        brandHTML +
+        '<div class="modal-section">' +
+          '<h3 class="modal-section-title">Color y tema</h3>' +
+          '<div class="preset-grid">' + presetsHTML + "</div>" +
+          '<div class="accent-grid">' + accentsHTML + "</div>" +
+          '<details class="m-settings-details">' +
+            "<summary>Ajustar colores a medida</summary>" +
+            '<div class="color-pickers-grid">' + pickersHTML + "</div>" +
+            '<button type="button" class="btn btn-secondary btn-sm" data-action="restore-colors">' + icon("undo", 14) + "<span>Restaurar colores</span></button>" +
+          "</details>" +
+        "</div>" +
+        '<div class="modal-section">' +
+          '<h3 class="modal-section-title">Copia de seguridad</h3>' +
+          '<div class="m-settings-actions">' +
+            '<button type="button" class="btn btn-primary" data-action="export-json">' + icon("download", 18) + "<span>Guardar copia</span></button>" +
+            '<label class="btn btn-secondary" for="import-json-input">' + icon("upload", 18) + "<span>Cargar copia</span></label>" +
+            '<input id="import-json-input" class="file-input-hidden" type="file" accept=".json,application/json" data-change="import-json">' +
+          "</div>" +
+          '<span class="field-hint">Guarda la copia en tu dispositivo para pasarla a otro móvil u ordenador.</span>' +
+        "</div>" +
+        '<div class="modal-section">' +
+          '<h3 class="modal-section-title">Secciones en el móvil</h3>' +
+          '<label class="check-row m-setting-switch">' +
+            '<input type="checkbox" data-change="setting-bool" data-key="mobileFullSections"' + (s.mobileFullSections ? " checked" : "") + ">" +
+            '<span class="m-setting-switch-text">' +
+              '<span class="m-setting-switch-title">Mostrar todas las secciones (modo ordenador)</span>' +
+              '<span class="m-setting-switch-hint">Añade Viviendas y Cuentas a la barra inferior.</span>' +
+            "</span>" +
+          "</label>" +
+        "</div>" +
+        '<details class="modal-section m-settings-details-panel">' +
+          "<summary>Más opciones</summary>" +
+          '<div class="m-settings-group">' +
+            '<h4 class="m-settings-subtitle">Bordes</h4>' +
+            '<div class="seg-row">' +
+              [["sharp", "Rectos"], ["subtle", "Sutiles"], ["soft", "Suaves"], ["round", "Redondeados"]].map(function (opt) {
+                var active = String(s.radius) === opt[0] || (opt[0] === "subtle" && s.radius === "4") || (opt[0] === "soft" && s.radius === "8") || (opt[0] === "round" && s.radius === "12") || (opt[0] === "sharp" && s.radius === "0");
+                return '<button type="button" class="btn btn-sm' + (active ? " btn-primary" : " btn-secondary") + '" data-action="setting-set" data-key="radius" data-val="' + opt[0] + '">' + opt[1] + "</button>";
+              }).join("") +
+            "</div>" +
+          "</div>" +
+          '<div class="m-settings-group">' +
+            '<h4 class="m-settings-subtitle">Botones</h4>' +
+            '<div class="seg-row">' +
+              [["solid", "Rellenos"], ["outline", "Con contorno"], ["brackets", "Con corchetes"]].map(function (opt) {
+                var active = s.btnStyle === opt[0];
+                return '<button type="button" class="btn btn-sm' + (active ? " btn-primary" : " btn-secondary") + '" data-action="setting-set" data-key="btnStyle" data-val="' + opt[0] + '">' + opt[1] + "</button>";
+              }).join("") +
+            "</div>" +
+          "</div>" +
+          '<div class="m-settings-group">' +
+            '<h4 class="m-settings-subtitle">Texto y agenda</h4>' +
+            '<div class="form-grid">' +
+              '<div class="field">' +
+                '<label class="field-label" for="mset-font">Tipo de letra</label>' +
+                '<select id="mset-font" class="select" data-change="setting-select" data-key="font">' +
+                  '<option value="inter"' + (s.font === "inter" ? " selected" : "") + ">Inter (clara)</option>" +
+                  '<option value="jakarta"' + (s.font === "jakarta" ? " selected" : "") + ">Plus Jakarta Sans</option>" +
+                  '<option value="jetbrains"' + (s.font === "jetbrains" ? " selected" : "") + ">JetBrains Mono</option>" +
+                "</select>" +
+              "</div>" +
+              '<div class="field">' +
+                '<label class="field-label" for="mset-size">Tamaño de letra</label>' +
+                '<select id="mset-size" class="select" data-change="setting-select" data-key="size">' +
+                  '<option value="compact"' + (s.size === "compact" ? " selected" : "") + ">Pequeña</option>" +
+                  '<option value="normal"' + (s.size === "normal" ? " selected" : "") + ">Normal</option>" +
+                  '<option value="large"' + (s.size === "large" ? " selected" : "") + ">Grande</option>" +
+                "</select>" +
+              "</div>" +
+              '<div class="field">' +
+                '<label class="field-label" for="mset-cal-density">Tamaño del calendario</label>' +
+                '<select id="mset-cal-density" class="select" data-change="setting-select" data-key="calDensity">' +
+                  '<option value="compact"' + (s.calDensity === "compact" ? " selected" : "") + ">Pequeño</option>" +
+                  '<option value="normal"' + (s.calDensity === "normal" ? " selected" : "") + ">Normal</option>" +
+                  '<option value="wide"' + (s.calDensity === "wide" ? " selected" : "") + ">Grande</option>" +
+                "</select>" +
+              "</div>" +
+              '<div class="field">' +
+                '<label class="check-row">' +
+                  '<input type="checkbox" data-change="setting-bool" data-key="scanlines"' + (s.scanlines ? " checked" : "") + ">" +
+                  "Textura de líneas (opcional)" +
+                "</label>" +
+              "</div>" +
+            "</div>" +
+          "</div>" +
+          '<div class="m-settings-group">' +
+            '<h4 class="m-settings-subtitle">Datos por defecto</h4>' +
+            '<div class="form-grid">' +
+              '<div class="field">' +
+                '<label class="field-label" for="mset-currency">Moneda</label>' +
+                '<select id="mset-currency" class="select" data-change="setting-select" data-key="currency">' +
+                  ["€", "$", "£"].map(function (cur) {
+                    return '<option value="' + cur + '"' + (s.currency === cur ? " selected" : "") + ">" + cur + "</option>";
+                  }).join("") +
+                "</select>" +
+              "</div>" +
+              '<div class="field">' +
+                '<label class="field-label" for="mset-in">Hora de entrada</label>' +
+                '<input id="mset-in" class="input tabular" type="time" value="' + escapeHTML(s.checkInTime) + '" data-change="setting-select" data-key="checkInTime">' +
+              "</div>" +
+              '<div class="field">' +
+                '<label class="field-label" for="mset-out">Hora de salida</label>' +
+                '<input id="mset-out" class="input tabular" type="time" value="' + escapeHTML(s.checkOutTime) + '" data-change="setting-select" data-key="checkOutTime">' +
+              "</div>" +
+              '<div class="field">' +
+                '<label class="field-label" for="mset-def-dep">Fianza habitual (' + escapeHTML(s.currency) + ")</label>" +
+                '<input id="mset-def-dep" class="input tabular" type="text" inputmode="decimal" value="' + escapeHTML(formatNumInput(s.defaultDeposit)) + '" data-change="setting-num" data-key="defaultDeposit">' +
+              "</div>" +
+            "</div>" +
+          "</div>" +
+          '<div class="m-settings-actions">' +
+            '<button type="button" class="btn btn-ghost btn-ghost-warn" data-action="clear-sample-data">' + icon("trash", 16) + "<span>Quitar datos de ejemplo</span></button>" +
+            '<button type="button" class="btn btn-ghost btn-ghost-danger" data-action="reset-all">' + icon("undo", 16) + "<span>Restablecer la app</span></button>" +
+          "</div>" +
+        "</details>",
+      footer:
+        '<span class="settings-saved-note">Los cambios se guardan solos en este dispositivo.</span>' +
+        '<div class="modal-footer-right">' +
+          '<button type="button" class="btn btn-primary" data-action="close-modal">' + icon("check", 15) + "<span>Listo</span></button>" +
+        "</div>"
+    });
+  }
+
+  function renderSettingsModal() {
+    if (isMobileView()) {
+      renderMobileSettingsModal();
+      return;
+    }
+    var s = state.settings;
+    var c = s.colors;
+
+    var brandHTML =
+      '<div class="settings-brand">' +
+        '<img class="settings-brand-logo" src="imagenes/logo-rentos-completo.png" alt="RENT//OS" width="351" height="420">' +
+        "<div>" +
+          '<div class="settings-brand-name">RENT//OS <span class="brand-version">' + escapeHTML(APP_VERSION) + "</span></div>" +
           '<div class="settings-brand-sub">Tus alquileres, en orden y sin líos.</div>' +
         "</div>" +
       "</div>";
@@ -3139,6 +3762,9 @@
       if (state.panelPeriodMode === "month") state.panelCursor = addMonthsYM(state.panelCursor, dirP);
       else if (state.panelPeriodMode === "year") state.panelCursor = { y: state.panelCursor.y + dirP, m: state.panelCursor.m };
       renderActiveView();
+    } else if (action === "quick-month-nav") {
+      state.quickMonth = addMonthsYM(state.quickMonth || getCurrentYearMonth(), parseInt(target.getAttribute("data-dir"), 10));
+      renderActiveView();
     } else if (action === "quick-pay") {
       var rpId = target.getAttribute("data-id");
       var rp = getReservation(rpId);
@@ -3187,12 +3813,16 @@
       renderActiveView();
     } else if (action === "cal-nav") {
       var dirC = parseInt(target.getAttribute("data-dir"), 10);
-      if (state.calView === "week") {
+      if (!isMobileView() && state.calView === "week") {
         state.calCursor = addDaysISO(state.calCursor, dirC * 7);
       } else {
         var cp = parseISODate(state.calCursor);
         var nym = addMonthsYM({ y: cp.y, m: cp.m }, dirC);
         state.calCursor = toISODate(nym.y, nym.m, 1);
+        if (isMobileView()) {
+          var todayP = parseISODate(todayISO());
+          state.calSelectedDay = (todayP.y === nym.y && todayP.m === nym.m) ? todayISO() : state.calCursor;
+        }
       }
       renderActiveView();
     } else if (action === "cal-view") {
@@ -3202,7 +3832,7 @@
       if (ev.target.closest(".cal-event-bar") || ev.target.closest(".cal-more-btn")) return;
       var isoClick = target.getAttribute("data-date");
       state.calSelectedDay = isoClick;
-      if (window.innerWidth < 768) renderActiveView();
+      if (isMobileView()) renderActiveView();
       else openReservationModal({ date: isoClick });
     } else if (action === "cal-day-detail") {
       ev.stopPropagation();
@@ -3665,9 +4295,11 @@
       applySettingsToDOM();
       renderActiveView();
     } else if (ch === "setting-bool") {
-      state.settings[target.getAttribute("data-key")] = target.checked;
+      var boolKey = target.getAttribute("data-key");
+      state.settings[boolKey] = target.checked;
       saveSettings();
       applySettingsToDOM();
+      if (boolKey === "mobileFullSections") renderActiveView();
     } else if (ch === "setting-num") {
       state.settings[target.getAttribute("data-key")] = Math.max(0, parseNum(target.value));
       saveSettings();
@@ -3834,8 +4466,20 @@
   });
 
   /* ========================================================================
-     Arranque inicial
+     Arranque inicial y cambio automático entre móvil y ordenador
      ======================================================================== */
+  var lastMobileView = isMobileView();
+  window.addEventListener("resize", function () {
+    var nowMobile = isMobileView();
+    if (nowMobile === lastMobileView) return;
+    lastMobileView = nowMobile;
+    if (nowMobile && isTabHiddenOnMobile(state.activeTab) && !mobileFullSectionsEnabled()) {
+      state.activeTab = "panel";
+    }
+    syncTabUI();
+    renderActiveView();
+  });
+
   loadAll();
   applySettingsToDOM();
   switchTab("panel");
