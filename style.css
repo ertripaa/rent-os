@@ -1,5 +1,5 @@
 /* ==========================================================================
-   RentOS v0.7 — Sistema de diseño editorial + experiencia móvil nativa
+   RENT//OS v0.8 — Sistema de diseño editorial + Modo Rápido móvil
    ========================================================================== */
 
 :root {
@@ -2724,4 +2724,419 @@ html[data-color-scheme="light"] .modal-backdrop {
   .bottom-tab .icon { width: 19px; height: 19px; }
   .kpi-grid { grid-template-columns: 1fr; }
   .kpi-card:first-child, .kpi-card:nth-child(4) { grid-column: auto; }
+}
+
+/* ==========================================================================
+   RENT//OS v0.8 — Modo Rápido móvil (< 768px)
+   4 pestañas fijas (Inicio, Fechas, Clientes, Ajustes). Escritorio intacto.
+   ========================================================================== */
+@media (max-width: 767px) {
+  /* Cabecera móvil: solo logo y RENT//OS */
+  .topbar { justify-content: flex-start; gap: 0; }
+  .topbar .brand-version { display: none; }
+  .topbar .brand-logo { font-size: 1.22rem; letter-spacing: -0.01em; }
+
+  /* Barra inferior flotante en cápsula: 4 pestañas (6 con el modo completo) */
+  .bottom-nav {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + var(--safe-bottom));
+    padding: 6px 7px;
+    border-radius: 9999px;
+  }
+  html[data-mobile-full="on"] .bottom-nav {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    padding: 6px;
+  }
+  .bottom-tab,
+  .bottom-tab.is-active { border-radius: 9999px; }
+  .bottom-tab.is-extra { display: none; }
+  html[data-mobile-full="on"] .bottom-tab.is-extra { display: flex; }
+  html[data-mobile-full="on"] .bottom-tab { padding: 4px 1px; gap: 1px; }
+  html[data-mobile-full="on"] .bottom-tab-lbl { font-size: 0.58rem; letter-spacing: -0.02em; }
+  html[data-mobile-full="on"] .bottom-tab .icon { width: 19px; height: 19px; }
+
+  /* ---------- Inicio (Modo Rápido) ---------- */
+  .quick-panel { display: flex; flex-direction: column; gap: 16px; }
+  .quick-month-bar { display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .quick-month-btn {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 9999px;
+    background: var(--surface);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 0.82rem;
+    cursor: pointer;
+    transition: transform 100ms ease, border-color var(--ease), background var(--ease);
+  }
+  .quick-month-btn:hover { border-color: var(--border-strong); background: var(--panel); }
+  .quick-month-btn:active { transform: scale(0.93); }
+  .quick-month-label {
+    min-width: 148px;
+    text-align: center;
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+  .quick-kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .quick-kpi-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 8px;
+    min-width: 0;
+    min-height: 108px;
+    padding: 16px 14px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    box-shadow: var(--shadow-card);
+  }
+  .quick-kpi-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .quick-kpi-value {
+    font-size: clamp(1.15rem, 5vw, 1.55rem);
+    font-weight: 700;
+    line-height: 1.15;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .quick-kpi-value .money-dec { font-size: 0.72em; }
+  .quick-kpi-card .progress-track { height: 6px; margin-top: 2px; }
+  .quick-kpi-card .progress-fill { background: var(--info); }
+  .quick-actions { display: flex; flex-direction: column; gap: 10px; }
+  .quick-action-btn {
+    width: 100%;
+    min-height: 54px;
+    border-radius: 16px;
+    gap: 8px;
+    font-size: 1.04rem;
+    font-weight: 600;
+  }
+  .quick-actions .btn-primary { min-height: 56px; font-size: 1.08rem; }
+  .quick-arrivals { display: flex; flex-direction: column; gap: 10px; margin-top: 2px; }
+  .quick-section-title { margin: 4px 2px 0; font-size: 1.02rem; font-weight: 600; color: var(--text); }
+  .quick-arrival-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 14px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+  }
+  .quick-arrival-card .color-dot { margin-top: 5px; flex-shrink: 0; }
+  .quick-arrival-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .quick-arrival-name { font-size: 1rem; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+  .quick-arrival-meta { font-size: 0.92rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .quick-arrival-prop { font-size: 0.92rem; color: var(--text); opacity: 0.86; overflow-wrap: anywhere; }
+  .quick-empty {
+    padding: 18px 14px;
+    text-align: center;
+    font-size: 0.95rem;
+    color: var(--muted);
+    background: var(--panel);
+    border: 1px dashed var(--border-strong);
+    border-radius: 16px;
+  }
+
+  /* ---------- Fechas (Modo Rápido) ---------- */
+  .m-fechas { display: flex; flex-direction: column; gap: 14px; }
+  .m-fechas-head { display: flex; align-items: center; gap: 8px; }
+  .m-month-nav {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .m-month-title {
+    min-width: 0;
+    text-align: center;
+    font-size: clamp(1rem, 4.4vw, 1.2rem);
+    font-weight: 700;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .m-today-btn { flex-shrink: 0; min-height: 44px; border-radius: 9999px; }
+  .m-add-dates-btn {
+    width: 100%;
+    min-height: 54px;
+    border-radius: 16px;
+    gap: 8px;
+    font-size: 1.06rem;
+    font-weight: 600;
+  }
+  .m-cal-card {
+    padding: 10px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    box-shadow: var(--shadow-card);
+  }
+  .m-cal-weekdays,
+  .m-cal-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+  .m-cal-weekdays { margin-bottom: 4px; }
+  .m-cal-weekday {
+    padding: 4px 0;
+    text-align: center;
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+  }
+  .m-cal-day {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: 0;
+    min-height: 52px;
+    padding: 4px 1px;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--text);
+    font-family: inherit;
+    cursor: pointer;
+    transition: background var(--ease), border-color var(--ease), transform 100ms ease;
+  }
+  .m-cal-day:active { transform: scale(0.93); }
+  .m-cal-day.is-other { color: var(--muted); opacity: 0.45; }
+  .m-cal-day.is-today .m-cal-day-num { border: 1.5px solid var(--accent); }
+  .m-cal-day.is-selected {
+    background: color-mix(in srgb, var(--accent) 13%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 38%, transparent);
+  }
+  .m-cal-day.is-selected .m-cal-day-num { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
+  .m-cal-day-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    height: 28px;
+    padding: 0 4px;
+    border-radius: 9999px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .m-cal-dots {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 5px;
+  }
+  .m-cal-dot { display: block; width: 5px; height: 5px; border-radius: 50%; }
+  .m-day-detail { display: flex; flex-direction: column; gap: 10px; }
+  .m-day-detail-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 2px 2px 0;
+  }
+  .m-day-title { margin: 0; min-width: 0; font-size: 1.04rem; font-weight: 700; color: var(--text); }
+  .m-day-detail-head .btn { flex-shrink: 0; min-height: 44px; }
+  .m-day-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--border-strong);
+    border-radius: 16px;
+  }
+  .m-day-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .m-day-name { font-size: 1.04rem; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+  .m-day-prop { display: flex; align-items: center; gap: 7px; font-size: 0.95rem; color: var(--text); opacity: 0.88; overflow-wrap: anywhere; }
+  .m-day-dates { font-size: 0.92rem; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .m-day-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+  .m-day-badges .badge { font-size: 0.82rem; padding: 4px 10px; }
+  .m-day-card .m-day-edit { width: 100%; min-height: 46px; }
+
+  /* ---------- Clientes (Modo Rápido) ---------- */
+  .quick-clients { display: flex; flex-direction: column; gap: 14px; }
+  .quick-clients-head { display: flex; flex-direction: column; gap: 10px; }
+  .quick-clients-head .section-title { margin: 0; }
+  .m-add-client-btn {
+    width: 100%;
+    min-height: 52px;
+    border-radius: 16px;
+    gap: 8px;
+    font-size: 1.02rem;
+    font-weight: 600;
+  }
+  .m-clients-search { flex: none; width: 100%; max-width: none; }
+  .m-clients-list { display: flex; flex-direction: column; gap: 12px; }
+  .m-client-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 15px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    box-shadow: var(--shadow-card);
+  }
+  .m-client-name { margin: 0; font-size: 1.14rem; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+  .m-client-phone {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    align-self: flex-start;
+    max-width: 100%;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid color-mix(in srgb, var(--ok) 35%, transparent);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--ok) 10%, transparent);
+    color: var(--text);
+    font-size: 1rem;
+    font-weight: 600;
+    text-decoration: none;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .m-client-phone .m-client-wa {
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--ok);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .m-client-phone.is-plain { border-color: var(--border); background: var(--surface); font-weight: 500; }
+  .m-client-note {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--surface);
+    font-size: 0.95rem;
+    line-height: 1.5;
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+  .m-client-actions .btn {
+    width: 100%;
+    min-height: 50px;
+    border-radius: 14px;
+    gap: 8px;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  .m-client-actions-ghost { display: flex; gap: 8px; }
+  .m-client-actions-ghost .btn { flex: 1 1 0; min-height: 44px; }
+
+  /* ---------- Formulario sencillo de fechas ---------- */
+  .m-res-form { display: flex; flex-direction: column; gap: 12px; }
+  .modal-quick-res .modal-body { gap: 12px; }
+  .modal-quick-res .field-hint { line-height: 1.45; }
+  .m-res-extra { display: flex; }
+  .m-res-extra .btn { width: 100%; min-height: 46px; }
+
+  /* ---------- Ajustes móviles ---------- */
+  .modal-quick-settings .modal-body { gap: 12px; }
+  .m-settings-actions { display: flex; flex-direction: column; gap: 10px; }
+  .m-settings-actions .btn {
+    width: 100%;
+    min-height: 52px;
+    border-radius: 14px;
+    gap: 8px;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  .m-settings-details,
+  .m-settings-details-panel { gap: 10px; }
+  .m-settings-details > summary,
+  .m-settings-details-panel > summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    cursor: pointer;
+    list-style: none;
+    font-size: 0.96rem;
+    font-weight: 600;
+    color: var(--text);
+    user-select: none;
+  }
+  .m-settings-details > summary::-webkit-details-marker,
+  .m-settings-details-panel > summary::-webkit-details-marker { display: none; }
+  .m-settings-details > summary::before,
+  .m-settings-details-panel > summary::before {
+    content: "▸";
+    font-size: 0.82rem;
+    color: var(--muted);
+    transition: transform 120ms ease;
+  }
+  .m-settings-details[open] > summary::before,
+  .m-settings-details-panel[open] > summary::before { transform: rotate(90deg); }
+  .m-settings-details[open] > summary { margin-bottom: 10px; }
+  .m-settings-details .color-pickers-grid { margin-bottom: 10px; }
+  .m-settings-details-panel[open] { gap: 14px; }
+  .m-settings-details-panel[open] > summary { margin-bottom: 2px; }
+  .m-settings-group { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .m-settings-subtitle {
+    margin: 0;
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: var(--text);
+    opacity: 0.86;
+  }
+  .m-settings-group .seg-row { flex-wrap: wrap; }
+  .m-settings-group .seg-row .btn { flex: 1 1 40%; }
+  .m-settings-group .form-grid { gap: 10px; }
+  .m-setting-switch {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    width: 100%;
+    min-height: 56px;
+    padding: 6px 0;
+    cursor: pointer;
+  }
+  .m-setting-switch input[type="checkbox"] { width: 26px; height: 26px; margin-top: 1px; border-radius: 7px; }
+  .m-setting-switch input[type="checkbox"]::before {
+    width: 13px;
+    height: 8px;
+    border-left-width: 2.4px;
+    border-bottom-width: 2.4px;
+  }
+  .m-setting-switch-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .m-setting-switch-title { font-size: 1rem; font-weight: 600; line-height: 1.35; color: var(--text); }
+  .m-setting-switch-hint { font-size: 0.88rem; line-height: 1.4; color: var(--muted); }
+}
+
+@media (max-width: 380px) {
+  .bottom-nav { left: 8px; right: 8px; padding: 5px; gap: 1px; }
+  .quick-month-label { min-width: 132px; font-size: 0.95rem; }
+  .quick-kpi-card { padding: 14px 11px; min-height: 100px; }
+  .m-month-title { font-size: 1rem; }
+  .m-day-detail-head .btn { padding: 0 10px; }
+  html[data-mobile-full="on"] .bottom-nav { padding: 5px 4px; }
+  html[data-mobile-full="on"] .bottom-tab { padding: 4px 0; }
+  html[data-mobile-full="on"] .bottom-tab-lbl { font-size: 0.53rem; }
+  html[data-mobile-full="on"] .bottom-tab .icon { width: 17px; height: 17px; }
 }
