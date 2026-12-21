@@ -1,12 +1,12 @@
 /* ==========================================================================
-   RentOS v1.11 — Lógica principal (JavaScript Vanilla clásico)
+   RentOS v1.12 — Lógica principal (JavaScript Vanilla clásico)
    Un solo archivo para escritorio (completo) y móvil (Modo Rápido).
    Persistencia 100% local en localStorage, sin módulos ni dependencias.
    ========================================================================== */
 (function () {
   "use strict";
 
-  var APP_VERSION = "v1.11";
+  var APP_VERSION = "v1.12";
   var THEME_SCHEMA_VERSION = 2;
   var STORAGE_DATA_KEY = "rentos_v05_data"; // Conserva intactos todos los datos existentes
   var STORAGE_SETTINGS_KEY = "rentos_v05_settings";
@@ -1979,7 +1979,7 @@
     var lines = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
-      "PRODID:-//RentOS//v1.11//ES",
+      "PRODID:-//RentOS//v1.12//ES",
       "CALSCALE:GREGORIAN",
       "METHOD:PUBLISH",
       "X-WR-CALNAME:" + icsEscapeLine("RentOS · " + prop.name)
@@ -5476,11 +5476,14 @@
   }
 
   function isMobileView() {
-    return window.innerWidth < 768;
+    return window.innerWidth <= 768;
   }
 
   function isTabHiddenOnMobile(tab) {
-    return tab === "propiedades" || tab === "finanzas";
+    /* Las 5 secciones principales están siempre disponibles en móvil.
+       El ajuste "mobileFullSections" solo añade el acceso directo a Ajustes
+       en la barra inferior. */
+    return false;
   }
 
   function mobileFullSectionsEnabled() {
@@ -6505,6 +6508,12 @@
     var totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
     var reservations = getFilteredReservationsForCalendar();
     var selISO = state.calSelectedDay || today;
+    var viewMode = ["month", "week", "agenda"].indexOf(state.calView) !== -1 ? state.calView : "month";
+    var viewSelectorHTML = '<div class="btn-group m-cal-view-group" data-pill-group="cal-view" role="group" aria-label="Vista de calendario">' +
+      [["month", "Mes"], ["week", "Semana"], ["agenda", "Agenda"]].map(function (opt) {
+        return '<button type="button" class="btn seg-btn' + (viewMode === opt[0] ? " is-active" : "") + '" data-action="cal-view" data-view="' + opt[0] + '">' + opt[1] + "</button>";
+      }).join("") +
+    "</div>";
 
     var weekdaysHTML = getWeekdayLabels().map(function (w) {
       return '<div class="m-cal-weekday">' + w + "</div>";
@@ -6590,25 +6599,62 @@
           "</div>" +
           '<button type="button" class="btn btn-secondary m-today-btn" data-action="cal-today">Hoy</button>' +
         "</div>" +
+        viewSelectorHTML +
         '<div class="m-fechas-tools">' +
           '<button type="button" class="btn btn-sm btn-secondary" data-action="new-block" data-date="' + escapeHTML(selISO) + '">' + icon("archive", 14) + "<span>Bloquear días</span></button>" +
           '<button type="button" class="btn btn-sm btn-secondary" data-action="print-month">' + icon("download", 14) + "<span>Imprimir mes</span></button>" +
         "</div>" +
         buildLegendStripHTML() +
         '<button type="button" class="btn btn-primary m-add-dates-btn" data-action="new-res" data-date="' + escapeHTML(selISO) + '">' + icon("plus", 20) + "<span>Añadir fechas</span></button>" +
-        '<div class="m-cal-card">' +
-          '<div class="m-cal-weekdays">' + weekdaysHTML + "</div>" +
-          '<div class="m-cal-days">' + cellsHTML + "</div>" +
-        "</div>" +
-        '<div class="m-day-detail">' +
-          '<div class="m-day-detail-head">' +
-            '<h2 class="m-day-title">' + (selISO === today ? "Hoy · " : "") + escapeHTML(formatDateES(selISO)) + "</h2>" +
-            '<button type="button" class="btn btn-sm btn-primary" data-action="new-res" data-date="' + escapeHTML(selISO) + '">' + icon("plus", 15) + "<span>Añadir</span></button>" +
-          "</div>" +
-          selCardsHTML +
-        "</div>" +
+        (viewMode === "month"
+          ? '<div class="m-cal-card">' +
+              '<div class="m-cal-weekdays">' + weekdaysHTML + "</div>" +
+              '<div class="m-cal-days">' + cellsHTML + "</div>" +
+            "</div>" +
+            '<div class="m-day-detail">' +
+              '<div class="m-day-detail-head">' +
+                '<h2 class="m-day-title">' + (selISO === today ? "Hoy · " : "") + escapeHTML(formatDateES(selISO)) + "</h2>" +
+                '<button type="button" class="btn btn-sm btn-primary" data-action="new-res" data-date="' + escapeHTML(selISO) + '">' + icon("plus", 15) + "<span>Añadir</span></button>" +
+              "</div>" +
+              selCardsHTML +
+            "</div>"
+          : (viewMode === "week"
+              ? buildMobileWeekListHTML()
+              : '<div class="m-agenda-wrap">' + buildCalendarAgendaHTML(cursorP) + "</div>")) +
       "</div>"
     );
+  }
+
+  function buildMobileWeekListHTML() {
+    var today = todayISO();
+    var offset = getWeekdayOffset(state.calCursor);
+    var monday = addDaysISO(state.calCursor, -offset);
+    var reservations = getFilteredReservationsForCalendar();
+    var labels = getWeekdayLabels();
+    var daysHTML = "";
+    for (var i = 0; i < 7; i++) {
+      var iso = addDaysISO(monday, i);
+      var p = parseISODate(iso);
+      var dayEvents = reservations.filter(function (r) { return isDateInBooking(iso, r); });
+      daysHTML += '<div class="m-week-day' + (iso === today ? " is-today" : "") + '">' +
+        '<div class="m-week-day-head">' +
+          '<span class="m-week-day-name">' + labels[i] + "</span>" +
+          '<span class="m-week-day-num tabular">' + p.d + " " + MONTHS_SHORT_ES[p.m] + "</span>" +
+          '<button type="button" class="btn btn-xs btn-ghost m-week-add" data-action="new-res" data-date="' + iso + '" aria-label="Añadir reserva el ' + escapeHTML(formatDateES(iso)) + '">' + icon("plus", 13) + "</button>" +
+        "</div>" +
+        (dayEvents.length === 0
+          ? '<div class="m-week-empty">Libre</div>'
+          : dayEvents.map(function (r) {
+              var prop = getProperty(r.propertyId);
+              return '<button type="button" class="m-week-ev" data-action="edit-res" data-id="' + escapeHTML(r.id) + '">' +
+                '<span class="color-dot" data-dot-color="' + escapeHTML(prop ? prop.color : "#8A909E") + '"></span>' +
+                '<span class="m-week-ev-name">' + escapeHTML(r.type === "block" ? "Bloqueo · " + (r.notes || prop && prop.name || "") : r.clientName) + "</span>" +
+                '<span class="m-week-ev-prop">' + escapeHTML(prop ? prop.name : "Vivienda") + "</span>" +
+              "</button>";
+            }).join("")) +
+      "</div>";
+    }
+    return '<div class="m-week-list">' + daysHTML + "</div>";
   }
 
   function buildMobileClientsHTML() {
@@ -9334,8 +9380,8 @@
           '<label class="check-row m-setting-switch">' +
             '<input type="checkbox" data-change="setting-bool" data-key="mobileFullSections"' + (s.mobileFullSections ? " checked" : "") + ">" +
             '<span class="m-setting-switch-text">' +
-              '<span class="m-setting-switch-title">Mostrar todas las secciones (modo ordenador)</span>' +
-              '<span class="m-setting-switch-hint">Añade Viviendas y Cuentas a la barra inferior.</span>' +
+              '<span class="m-setting-switch-title">Añadir Ajustes a la barra inferior</span>' +
+              '<span class="m-setting-switch-hint">Las 5 secciones ya están siempre; esto añade un acceso directo a Ajustes abajo.</span>' +
             "</span>" +
           "</label>" +
         "</div>" +
@@ -11425,4 +11471,10 @@
   }
 
   bootApp();
+
+  if ("serviceWorker" in navigator && window.location.protocol !== "file:") {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("sw.js").catch(function () {});
+    }, { once: true, passive: true });
+  }
 })();
