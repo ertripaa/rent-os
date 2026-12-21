@@ -1,5 +1,5 @@
 /* ==========================================================================
-   RentOS v1.7 — Sistema de diseño técnico oscuro + Modo Rápido móvil
+   RentOS v1.9 — Sistema de diseño técnico oscuro + Modo Rápido móvil
    ========================================================================== */
 
 :root {
@@ -4510,47 +4510,7 @@ body.is-staff-mode .lock-indicator { display: none !important; }
   mask-image: radial-gradient(ellipse 85% 75% at 50% 35%, #000 25%, transparent 82%);
   animation: none;
 }
-.ambient-glow {
-  border-radius: var(--radius-round);
-  opacity: 0.055;
-}
-.ambient-glow-a {
-  inset: auto;
-  width: 58vw;
-  height: 58vw;
-  top: -20vw;
-  right: -14vw;
-  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 48%, transparent) 0%, transparent 68%);
-  animation: v12GlowA 29s cubic-bezier(0.4, 0, 0.6, 1) infinite alternate;
-}
-.ambient-glow-b {
-  inset: auto;
-  width: 48vw;
-  height: 48vw;
-  bottom: -18vw;
-  left: -12vw;
-  background: radial-gradient(circle, color-mix(in srgb, var(--info) 38%, transparent) 0%, transparent 68%);
-  opacity: 0.04;
-  animation: v12GlowB 34s cubic-bezier(0.4, 0, 0.6, 1) infinite alternate;
-}
-@keyframes v12GridDrift {
-  0% { transform: translate3d(0, 0, 0); opacity: 0.045; }
-  50% { opacity: 0.06; }
-  100% { transform: translate3d(-28px, -22px, 0); opacity: 0.05; }
-}
-@keyframes v12GlowA {
-  0% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.045; }
-  50% { transform: translate3d(-3%, 2.5%, 0) scale(1.06); opacity: 0.06; }
-  100% { transform: translate3d(2%, -2%, 0) scale(1.02); opacity: 0.05; }
-}
-@keyframes v12GlowB {
-  0% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.035; }
-  50% { transform: translate3d(3%, -2%, 0) scale(1.05); opacity: 0.05; }
-  100% { transform: translate3d(-2%, 2%, 0) scale(1.01); opacity: 0.04; }
-}
 html[data-color-scheme="light"] .ambient-grid { opacity: 0.035; }
-html[data-color-scheme="light"] .ambient-glow-a { opacity: 0.035; }
-html[data-color-scheme="light"] .ambient-glow-b { opacity: 0.028; }
 html[data-color-scheme="light"] {
   --hairline: rgba(15, 23, 42, 0.08);
   --hairline-strong: rgba(15, 23, 42, 0.14);
@@ -5877,26 +5837,6 @@ kbd {
   animation: none !important;
   contain: strict;
 }
-.ambient-drift {
-  inset: -8%;
-  background:
-    radial-gradient(ellipse 58% 48% at 64% 16%, color-mix(in srgb, var(--accent) 5.5%, transparent) 0%, color-mix(in srgb, var(--accent) 2%, transparent) 36%, transparent 64%),
-    radial-gradient(ellipse 52% 44% at 26% 84%, color-mix(in srgb, var(--info) 4.5%, transparent) 0%, transparent 60%);
-  opacity: 0.055;
-  contain: strict;
-  transform: translateZ(0);
-  animation: v13Drift 30s cubic-bezier(0.4, 0, 0.6, 1) infinite alternate;
-}
-html.is-scrolling .ambient-drift { animation-play-state: paused; }
-@keyframes v13Drift {
-  from { transform: translate3d(-0.8%, -0.5%, 0); opacity: 0.045; }
-  to { transform: translate3d(0.8%, 0.5%, 0); opacity: 0.06; }
-}
-html[data-color-scheme="light"] .ambient-grid { opacity: 0.03; }
-html[data-color-scheme="light"] .ambient-drift { opacity: 0.04; }
-html[data-animations="reduced"] .ambient-drift,
-html[data-animations="off"] .ambient-drift { animation: none !important; }
-
 /* Modo Ultra ligero: sin blur, sin textura, sin sombras repetidas */
 html[data-effects="lite"] .topbar,
 html[data-effects="lite"] .bottom-nav,
@@ -5904,7 +5844,6 @@ html[data-effects="lite"] .modal-backdrop {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
-html[data-effects="lite"] .ambient-drift { animation: none !important; opacity: 0.035; }
 html[data-effects="lite"] .ambient-grid { opacity: 0.03; }
 html[data-effects="lite"] body::before,
 html[data-effects="lite"] body::after { display: none !important; }
@@ -6511,41 +6450,6 @@ html[data-effects="lite"] .toast .icon { animation: none; }
 html[data-color-scheme="light"] .ambient-grid {
   background-image: radial-gradient(rgba(0, 0, 0, 0.065) 1px, transparent 1.2px) !important;
 }
-.ambient-spot {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 1000px;
-  height: 800px;
-  pointer-events: none;
-  contain: strict;
-  transform: translate3d(calc(var(--mx, 50vw) - 500px), calc(var(--my, 50vh) - 400px), 0);
-  background-image:
-    radial-gradient(ellipse 640px 480px at center, color-mix(in srgb, var(--accent) 2%, transparent) 0%, color-mix(in srgb, var(--accent) 1%, transparent) 42%, transparent 100%),
-    radial-gradient(rgba(255, 255, 255, 0.16) 1px, transparent 1.3px);
-  background-size: 100% 100%, 24px 24px;
-  background-position: 0 0, calc(500px - var(--mx, 50vw)) calc(400px - var(--my, 50vh));
-  -webkit-mask-image: radial-gradient(ellipse 640px 480px at center, #000 0%, rgba(0, 0, 0, 0.85) 20%, rgba(0, 0, 0, 0.5) 42%, rgba(0, 0, 0, 0.18) 68%, transparent 100%);
-  mask-image: radial-gradient(ellipse 640px 480px at center, #000 0%, rgba(0, 0, 0, 0.85) 20%, rgba(0, 0, 0, 0.5) 42%, rgba(0, 0, 0, 0.18) 68%, transparent 100%);
-  opacity: 0.9;
-  transition: opacity 220ms var(--ease-v14);
-}
-html[data-color-scheme="light"] .ambient-spot {
-  background-image:
-    radial-gradient(ellipse 640px 480px at center, color-mix(in srgb, var(--accent) 2%, transparent) 0%, transparent 100%),
-    radial-gradient(rgba(0, 0, 0, 0.16) 1px, transparent 1.3px);
-}
-.ambient-spot.is-faded { opacity: 0; }
-html.is-scrolling .ambient-spot { opacity: 0; }
-html[data-effects="lite"] .ambient-spot,
-html[data-animations="off"] .ambient-spot { display: none; }
-@media (hover: none), (pointer: coarse) {
-  .ambient-spot { display: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .ambient-spot { display: none; }
-}
-
 /* ---------- Tooltip global ---------- */
 .global-tooltip {
   position: fixed;
@@ -6653,8 +6557,7 @@ html[data-animations="off"] .ambient-spot { display: none; }
 /* ---------- Impresión de ficha de cliente ---------- */
 @media print {
   .global-tooltip,
-  .tip-trigger,
-  .ambient-spot { display: none !important; }
+  .tip-trigger { display: none !important; }
   .print-table.is-client { font-size: 7.8pt; }
   .print-table.is-client th,
   .print-table.is-client td { padding: 4px 4px; }
@@ -6676,7 +6579,6 @@ html[data-animations="off"] .global-tooltip { transition: none; }
   transform: translateZ(0);
   contain: layout paint;
 }
-html.has-modal .ambient-drift { animation-play-state: paused; }
 
 /* ==========================================================================
    RentOS v1.6 — Ajustes mate sin blur y desplegables ligeros con carga lazy
@@ -6781,8 +6683,6 @@ html[data-color-scheme="light"] .settings-fold {
   background: color-mix(in srgb, var(--surface) 32%, var(--panel));
 }
 
-/* Mientras hay un modal, la capa de luz queda congelada sin transiciones */
-html.has-modal .ambient-spot { transition: none; }
 
 /* ==========================================================================
    RentOS v1.7 — Selector de vivienda elástico y personalización a prueba de todo
@@ -6835,3 +6735,79 @@ html[data-color-scheme="light"] select option { background: #FFFFFF; color: #111
 .modal-title,
 .entity-name { overflow-wrap: anywhere; }
 .btn > span { min-width: 0; }
+
+/* ==========================================================================
+   RentOS v1.9 — Logo circular, puntitos estáticos y pulido final
+   ========================================================================== */
+
+/* ---------- Logo circular limpio ---------- */
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  overflow: hidden;
+  aspect-ratio: 1 / 1;
+  border: none;
+  border-radius: var(--radius-round);
+  background: transparent;
+  box-shadow: none;
+}
+.brand-mark img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+  border-radius: var(--radius-round);
+}
+.lock-logo {
+  display: block;
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 10px;
+  flex-shrink: 0;
+  border-radius: var(--radius-round);
+  object-fit: contain;
+}
+.settings-brand-logo {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: var(--radius-round);
+  object-fit: contain;
+}
+@media (max-width: 767px) {
+  .brand-mark { width: 30px; height: 30px; }
+}
+@media print {
+  .brand-mark,
+  .lock-logo,
+  .settings-brand-logo { display: none !important; }
+}
+
+/* Indicador de Drive compacto cuando la barra va justa */
+@media (max-width: 1200px) {
+  .drive-indicator {
+    width: 36px;
+    min-width: 36px;
+    padding: 0;
+    justify-content: center;
+  }
+  .drive-indicator #drive-indicator-label { display: none; }
+}
+.drive-indicator { gap: 6px; white-space: nowrap; }
+.drive-dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: var(--radius-round);
+  background: var(--muted);
+}
+.drive-indicator.is-ok .drive-dot { background: var(--ok); }
+.drive-indicator.is-saving .drive-dot { background: var(--info); }
+.drive-indicator.is-pending .drive-dot { background: var(--warn); }
+.drive-indicator.is-warn .drive-dot { background: var(--warn); }
+.drive-indicator.is-local .drive-dot { background: var(--muted); }

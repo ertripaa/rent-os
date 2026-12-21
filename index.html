@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file:; font-src 'self' file:; img-src 'self' data: blob: file:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; require-trusted-types-for 'script'; trusted-types rentos-ui">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file: https://accounts.google.com/gsi/client; style-src 'self' file:; font-src 'self' file:; img-src 'self' data: blob: file:; connect-src 'self' https://www.googleapis.com https://accounts.google.com https://oauth2.googleapis.com; frame-src https://accounts.google.com; object-src 'none'; base-uri 'none'; form-action 'self'; require-trusted-types-for 'script'; trusted-types rentos-ui">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex, nofollow, noarchive">
   <meta name="theme-color" content="#08090B">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="description" content="RentOS: gestiona tus alquileres, reservas, clientes y cuentas de forma sencilla.">
-  <title>RentOS — v1.7 · Alquileres sin líos</title>
+  <title>RentOS — v1.9 · Alquileres sin líos</title>
   <link rel="icon" type="image/png" sizes="64x64" href="imagenes/favicon.png">
   <link rel="apple-touch-icon" sizes="180x180" href="imagenes/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
@@ -19,18 +19,19 @@
   <div id="topbar-sentinel" class="topbar-sentinel" aria-hidden="true"></div>
   <div class="ambient-bg" aria-hidden="true">
     <span class="ambient-layer ambient-grid"></span>
-    <span class="ambient-layer ambient-drift"></span>
-    <span class="ambient-spot is-faded" aria-hidden="true"></span>
   </div>
   <div id="app-shell" class="app-shell" data-sensitive>
     <header class="topbar">
       <div class="topbar-left">
         <button type="button" class="brand-btn" data-action="go-tab" data-tab="panel" title="Ir a Inicio" aria-label="RentOS, ir a Inicio">
+          <span class="brand-mark">
+            <img src="imagenes/logo-rentos.png" alt="RentOS" width="32" height="32" decoding="async">
+          </span>
           <span class="brand-text">
             <span class="brand-logo">RentOS</span>
             <span class="brand-tagline">Alquileres sin líos</span>
           </span>
-          <span class="brand-version">v1.7</span>
+          <span class="brand-version">v1.9</span>
         </button>
         <button type="button" id="lock-indicator" class="btn btn-settings lock-indicator" data-action="lock-now" title="Bloquear ahora" aria-label="Bloquear ahora" hidden>
           <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -82,6 +83,10 @@
       </nav>
 
       <div class="topbar-right">
+        <button type="button" id="drive-indicator" class="btn btn-settings drive-indicator" data-action="drive-status" title="Estado de Drive" aria-label="Estado de Drive">
+          <span class="drive-dot" aria-hidden="true"></span>
+          <span id="drive-indicator-label">Local</span>
+        </button>
         <button type="button" class="btn btn-icon btn-ghost topbar-search-btn" data-action="open-search" title="Buscar (Ctrl+K)" aria-label="Buscar en clientes, viviendas y reservas">
           <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="11" cy="11" r="7"></circle>
@@ -165,12 +170,32 @@
 
   <div id="lock-screen" class="lock-screen" hidden>
     <div class="lock-card" role="dialog" aria-modal="true" aria-labelledby="lock-title">
+      <img class="lock-logo" src="imagenes/logo-rentos.png" alt="RentOS" width="56" height="56" decoding="async">
       <h1 id="lock-title" class="lock-title">RentOS protegido</h1>
-      <p class="lock-sub">Escribe tu contraseña para abrir tus datos en este dispositivo.</p>
+      <p class="lock-sub" id="lock-sub">Escribe tu contraseña para abrir tus datos en este dispositivo.</p>
       <form id="unlock-form" class="lock-form" data-submit="unlock-app" novalidate>
-        <label class="field-label" for="unlock-password">Contraseña</label>
-        <input id="unlock-password" class="input" name="password" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" required>
+        <div id="account-user-field" class="field" hidden>
+          <label class="field-label" for="unlock-username">Usuario</label>
+          <input id="unlock-username" class="input" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false">
+        </div>
+        <div id="account-password-field">
+          <label class="field-label" for="unlock-password">Contraseña</label>
+          <input id="unlock-password" class="input" name="password" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" required>
+        </div>
+        <div id="account-confirm-field" class="field" hidden>
+          <label class="field-label" for="unlock-confirm">Repite la contraseña</label>
+          <input id="unlock-confirm" class="input" type="password" autocomplete="new-password">
+        </div>
+        <label id="account-remember-row" class="check-row" hidden>
+          <input id="unlock-remember" type="checkbox" checked>
+          <span>Mantener sesión iniciada en este navegador</span>
+        </label>
+        <p id="account-notice" class="field-hint" hidden></p>
         <p id="unlock-error" class="lock-error" role="alert"></p>
+        <div id="account-drive-actions" class="lock-account-actions" hidden>
+          <button id="account-drive-btn" type="button" class="btn btn-secondary lock-submit" data-action="account-connect-drive">Conectar con Google Drive</button>
+          <button id="account-local-btn" type="button" class="btn btn-ghost lock-submit" data-action="account-use-local">Usar solo en local (sin Drive)</button>
+        </div>
         <button id="webauthn-unlock-btn" type="button" class="btn btn-secondary lock-submit" data-action="webauthn-verify" hidden>Verificar con este dispositivo</button>
         <button id="recovery-unlock-btn" type="button" class="btn btn-ghost lock-submit" data-action="open-recovery-unlock" hidden>Usar código de recuperación</button>
         <button id="unlock-submit" type="submit" class="btn btn-primary lock-submit">
@@ -195,6 +220,7 @@
 
   <div id="global-tooltip" class="global-tooltip" role="tooltip" aria-hidden="true"></div>
 
-  <script src="app.js"></script>
+  <script src="drive.js" defer></script>
+  <script src="app.js" defer></script>
 </body>
 </html>

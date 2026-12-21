@@ -1,12 +1,12 @@
 /* ==========================================================================
-   RentOS v1.7 — Lógica principal (JavaScript Vanilla clásico)
+   RentOS v1.9 — Lógica principal (JavaScript Vanilla clásico)
    Un solo archivo para escritorio (completo) y móvil (Modo Rápido).
    Persistencia 100% local en localStorage, sin módulos ni dependencias.
    ========================================================================== */
 (function () {
   "use strict";
 
-  var APP_VERSION = "v1.7";
+  var APP_VERSION = "v1.9";
   var THEME_SCHEMA_VERSION = 2;
   var STORAGE_DATA_KEY = "rentos_v05_data"; // Conserva intactos todos los datos existentes
   var STORAGE_SETTINGS_KEY = "rentos_v05_settings";
@@ -1979,7 +1979,7 @@
     var lines = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
-      "PRODID:-//RentOS//v1.7//ES",
+      "PRODID:-//RentOS//v1.9//ES",
       "CALSCALE:GREGORIAN",
       "METHOD:PUBLISH",
       "X-WR-CALNAME:" + icsEscapeLine("RentOS · " + prop.name)
@@ -2871,6 +2871,22 @@
     var envD = rawD ? parseEnvelope(rawD) : null;
     var envS = rawS ? parseEnvelope(rawS) : null;
     var keyring = rawK ? parseKeyring(rawK) : null;
+    var accountD = rawD ? parseAccountEnvelope(rawD) : null;
+    var accountS = rawS ? parseAccountEnvelope(rawS) : null;
+    if (accountD || accountS) {
+      return {
+        enabled: true,
+        account: true,
+        dataAccount: accountD,
+        settingsAccount: accountS,
+        accountEnv: accountD || accountS,
+        keyring: null,
+        dataEnv: null,
+        settingsEnv: null,
+        legacy: false,
+        corrupt: false
+      };
+    }
     var looksD = rawD ? looksEncrypted(rawD) : false;
     var looksS = rawS ? looksEncrypted(rawS) : false;
     var looksK = rawK ? looksKeyring(rawK) : false;
@@ -3147,6 +3163,8 @@
   function saveData() {
     if (state.locked || !state.data) return;
     if (state.dataBlocked) { warnStorageBlocked(); return; }
+    noteLocalChange();
+    if (keyMode === "account") { queueAccountWrite(STORAGE_DATA_KEY, state.data, "state"); return; }
     if (keyMode === "v2") { queueV2Write(STORAGE_DATA_KEY, state.data, "state"); return; }
     if (keyMode === "legacy") { queueEncryptedWrite(STORAGE_DATA_KEY, state.data); return; }
     safeSetItem(STORAGE_DATA_KEY, JSON.stringify(state.data));
@@ -3155,9 +3173,609 @@
   function saveSettings() {
     if (state.locked || !state.settings) return;
     if (state.settingsBlocked) { warnStorageBlocked(); return; }
+    noteLocalChange();
+    if (keyMode === "account") { queueAccountWrite(STORAGE_SETTINGS_KEY, state.settings, "settings"); return; }
     if (keyMode === "v2") { queueV2Write(STORAGE_SETTINGS_KEY, state.settings, "settings"); return; }
     if (keyMode === "legacy") { queueEncryptedWrite(STORAGE_SETTINGS_KEY, state.settings); return; }
     safeSetItem(STORAGE_SETTINGS_KEY, JSON.stringify(state.settings));
+  }
+
+  /* ========================================================================
+     Cuenta RentOS + Google Drive (capa independiente sobre el almacenamiento)
+     ======================================================================== */
+  var accountKey = null;
+  var accountUser = "";
+  var accountSalt = "";
+  var accountIter = 600000;
+  var accountRemember = false;
+  var accountPersistent = false;
+  var accountApplyingRemote = false;
+  var appReadyForSync = false;
+  var lastLocalUpdatedAt = 0;
+  var pendingDriveVault = null;
+  var accountMode = "unlock";
+  var autoLockExplicit = safeGetItem("rentos_autolock_explicit") === "1";
+  var SESSION_LOCKED_KEY = "rentos_session_locked";
+
+  function driveModule() {
+    return window.RentOSDrive || null;
+  }
+
+  function normalizeAccountUser(user) {
+    var drive = driveModule();
+    return drive ? drive.normalizeUser(user) : String(user || "").trim().toLowerCase();
+  }
+
+  function parseAccountEnvelope(raw) {
+    if (!raw) return null;
+    var parsed = safeJsonParse(raw);
+    if (!parsed.ok || !isPlainObject(parsed.value)) return null;
+    var env = parsed.value;
+    if (env.__rentosAccount !== 1) return null;
+    if (["state", "settings"].indexOf(env.purpose) === -1) return null;
+    return env;
+  }
+
+  function noteLocalChange() {
+    if (!appReadyForSync || accountApplyingRemote) return;
+    lastLocalUpdatedAt = Date.now();
+    var drive = driveModule();
+    if (drive && drive.isLinked()) drive.scheduleSync(1500);
+  }
+
+  function queueAccountWrite(storageKey, value, purpose) {
+    if (!accountKey) return;
+    var drive = driveModule();
+    if (!drive || !drive.cryptoAvailable()) return;
+    var snapshot = JSON.parse(JSON.stringify(value));
+    var stamp = lastLocalUpdatedAt;
+    saveQueue = saveQueue.then(function () {
+      return drive.encryptPayload(snapshot, accountKey, accountUser, accountIter, accountSalt, purpose).then(function (vault) {
+        safeSetItem(storageKey, JSON.stringify({
+          __rentosAccount: 1,
+          purpose: purpose,
+          updatedAt: stamp,
+          v: vault.v,
+          alg: vault.alg,
+          iter: vault.iter,
+          salt: vault.salt,
+          iv: vault.iv,
+          meta: vault.meta,
+          ct: vault.ct
+        }));
+      });
+    }).catch(function () {});
+  }
+
+  function accountSnapshot() {
+    return { data: state.data, settings: state.settings };
+  }
+
+  function accountUpdatedAtFromEnvelopes(info) {
+    var a = info && info.dataAccount ? parseInt(info.dataAccount.updatedAt, 10) || 0 : 0;
+    var b = info && info.settingsAccount ? parseInt(info.settingsAccount.updatedAt, 10) || 0 : 0;
+    return Math.max(a, b, 0);
+  }
+
+  function requestPersistStorage() {
+    try {
+      if (navigator.storage && typeof navigator.storage.persist === "function") {
+        navigator.storage.persist().catch(function () {});
+      }
+    } catch (e) {}
+  }
+
+  function updateDriveIndicator(status) {
+    var label = document.getElementById("drive-indicator-label");
+    var btn = document.getElementById("drive-indicator");
+    if (!label || !btn) return;
+    var map = {
+      ok: ["Drive OK", "is-ok"],
+      saving: ["Guardando...", "is-saving"],
+      pending: ["Pendiente", "is-pending"],
+      reconnect: ["Reconectar", "is-warn"],
+      local: ["Local", "is-local"]
+    };
+    var item = map[status] || map.local;
+    label.textContent = item[0];
+    btn.className = "btn btn-settings drive-indicator " + item[1];
+    btn.setAttribute("title", status === "reconnect" ? "Pulsa para reconectar Google Drive" : "Estado de Drive: " + item[0]);
+  }
+
+  function shouldOfferDriveEntry() {
+    var drive = driveModule();
+    if (!drive || !drive.canUseDrive()) return false;
+    if (drive.readMeta().skipDriveEntry) return false;
+    return true;
+  }
+
+  function initDriveLayer() {
+    var drive = driveModule();
+    if (!drive) { updateDriveIndicator("local"); return; }
+    drive.init({
+      getUser: function () { return accountUser; },
+      getKey: function () { return accountKey; },
+      getSalt: function () { return accountSalt; },
+      getIter: function () { return accountIter; },
+      getUpdatedAt: function () { return lastLocalUpdatedAt; },
+      getSnapshot: function () { return accountSnapshot(); },
+      applyRemote: function (payload, updatedAt) {
+        return applyRemoteAccountPayload(payload, updatedAt);
+      },
+      onStatus: function (status) {
+        updateDriveIndicator(status);
+        if (state.settingsOpen && status !== "saving") refreshFoldBriefs();
+      }
+    });
+    updateDriveIndicator(drive.isLinked() ? "ok" : "local");
+  }
+
+  function applyRemoteAccountPayload(payload, updatedAt) {
+    if (!payload || !isPlainObject(payload)) return Promise.reject(new Error("Copia remota no válida."));
+    var prevData = state.data;
+    var prevSettings = state.settings;
+    try {
+      accountApplyingRemote = true;
+      state.data = sanitizeData(payload.data, false);
+      state.settings = sanitizeSettings(payload.settings);
+      lastLocalUpdatedAt = Math.max(0, parseInt(updatedAt, 10) || 0);
+      saveData();
+      saveSettings();
+      applySettingsToDOM();
+      renderActiveView();
+      if (state.settingsOpen) renderSettingsKeepingScroll();
+      return waitForSaves().then(function () {
+        accountApplyingRemote = false;
+        showToast("Datos actualizados desde Drive.", "ok");
+      });
+    } catch (e) {
+      state.data = prevData;
+      state.settings = prevSettings;
+      accountApplyingRemote = false;
+      return Promise.reject(e);
+    }
+  }
+
+  /* ---------- Pantalla de acceso de la cuenta ---------- */
+  function setLockAccountMode(mode) {
+    accountMode = mode;
+    var isConnect = mode === "connect";
+    var isCreate = mode === "create";
+    var userField = document.getElementById("account-user-field");
+    if (userField) userField.hidden = isConnect;
+    var passField = document.getElementById("account-password-field");
+    if (passField) passField.hidden = isConnect;
+    var confirmField = document.getElementById("account-confirm-field");
+    if (confirmField) confirmField.hidden = !isCreate;
+    var rememberRow = document.getElementById("account-remember-row");
+    if (rememberRow) rememberRow.hidden = isConnect;
+    var notice = document.getElementById("account-notice");
+    if (notice) {
+      notice.hidden = !accountNoticeText;
+      notice.textContent = accountNoticeText;
+    }
+    var driveActions = document.getElementById("account-drive-actions");
+    if (driveActions) driveActions.hidden = !isConnect;
+    var title = document.getElementById("lock-title");
+    if (title) title.textContent = isCreate ? "Crear cuenta de RentOS" : (isConnect ? "RentOS" : "RentOS · Iniciar sesión");
+    var sub = document.getElementById("lock-sub");
+    if (sub) {
+      sub.textContent = isCreate
+        ? "Tu contraseña cifra tus datos en Drive y en este navegador."
+        : (isConnect ? "Conecta tu Drive privado o sigue usando RentOS solo en este dispositivo." : "Escribe tu usuario y contraseña para abrir tu bóveda.");
+    }
+    var submit = document.getElementById("unlock-submit");
+    if (submit) {
+      submit.hidden = isConnect;
+      var lbl = submit.querySelector("span");
+      if (lbl) lbl.textContent = isCreate ? "Crear cuenta" : "Entrar";
+    }
+  }
+
+  function prepareAccountLockScreen(info) {
+    setLockAccountMode("unlock");
+    accountNoticeText = "Tu contraseña cifra tus datos. No hay recuperación por correo: guárdala en un gestor de contraseñas.";
+    var drive = driveModule();
+    var userInput = document.getElementById("unlock-username");
+    if (userInput && accountUser) userInput.value = accountUser;
+    var driveBtn = document.getElementById("account-drive-btn");
+    if (driveBtn) driveBtn.hidden = !(drive && drive.canUseDrive());
+    var notice = document.getElementById("account-notice");
+    if (notice) { notice.hidden = false; notice.textContent = accountNoticeText; }
+    if (info && info.accountEnv && info.accountEnv.iter) accountIter = parseInt(info.accountEnv.iter, 10) || accountIter;
+  }
+
+  function unlockWithAccount(password, info) {
+    var drive = driveModule();
+    if (!drive || !drive.cryptoAvailable()) {
+      showUnlockError("Este navegador no puede descifrar aquí. Abre la app en local o por HTTPS.");
+      return Promise.resolve(false);
+    }
+    var userInput = document.getElementById("unlock-username");
+    var user = normalizeAccountUser(userInput ? userInput.value : accountUser);
+    if (!user) { showUnlockError("Escribe tu usuario."); return Promise.resolve(false); }
+    if (!password) { showUnlockError("Escribe tu contraseña."); return Promise.resolve(false); }
+    if (Date.now() < state.unlockWaitUntil) { updateUnlockCooldown(); return Promise.resolve(false); }
+    var env = pendingDriveVault ? pendingDriveVault.vault : (info && info.accountEnv);
+    if (!env) { showUnlockError("No hay datos de cuenta que abrir."); return Promise.resolve(false); }
+    var salt = env.salt;
+    var iter = parseInt(env.iter, 10) || 600000;
+    var rememberEl = document.getElementById("unlock-remember");
+    var remember = rememberEl ? Boolean(rememberEl.checked) : false;
+    var btn = document.getElementById("unlock-submit");
+    if (btn) btn.disabled = true;
+
+    return drive.deriveVaultKey(password, salt, iter, user, false).then(function (key) {
+      if (pendingDriveVault) {
+        return drive.decryptPayload(pendingDriveVault.vault, key, user).then(function (payload) {
+          var prevRawD = safeGetItem(STORAGE_DATA_KEY);
+          var prevRawS = safeGetItem(STORAGE_SETTINGS_KEY);
+          if (prevRawD) safeSetItem("rentos_pre_drive_merge_data", prevRawD);
+          if (prevRawS) safeSetItem("rentos_pre_drive_merge_settings", prevRawS);
+          accountKey = key;
+          accountUser = user;
+          accountSalt = salt;
+          accountIter = iter;
+          accountRemember = remember;
+          lastLocalUpdatedAt = Math.max(0, parseInt(pendingDriveVault.updatedAt, 10) || 0);
+          var remote = pendingDriveVault;
+          pendingDriveVault = null;
+          var opened = finishAccountOpen(payload.data, payload.settings, key, salt);
+          accountApplyingRemote = true;
+          saveData();
+          saveSettings();
+          waitForSaves().then(function () { accountApplyingRemote = false; });
+          return finishAccountSession(remember, remote.updatedAt).then(function () {
+            if (prevRawD || prevRawS) showToast("Se ha guardado una copia de los datos anteriores antes de aplicar Drive.", "info");
+            return opened;
+          });
+        });
+      }
+      var dataPromise = info.dataAccount ? drive.decryptPayload(info.dataAccount, key, user, "state") : Promise.resolve(null);
+      var settingsPromise = info.settingsAccount ? drive.decryptPayload(info.settingsAccount, key, user, "settings").catch(function () { return null; }) : Promise.resolve(null);
+      return Promise.all([dataPromise, settingsPromise]).then(function (values) {
+        accountKey = key;
+        accountUser = user;
+        accountSalt = salt;
+        accountIter = iter;
+        accountRemember = remember;
+        lastLocalUpdatedAt = accountUpdatedAtFromEnvelopes(info);
+        var opened = finishAccountOpen(dataValueOrEmpty(values[0]), values[1], key, salt);
+        return finishAccountSession(remember, lastLocalUpdatedAt).then(function () { return opened; });
+      });
+    }).then(function (result) {
+      if (btn) btn.disabled = false;
+      return result;
+    }).catch(function () {
+      if (btn) btn.disabled = false;
+      registerUnlockFailure("Usuario o contraseña incorrectos.");
+      return false;
+    });
+  }
+
+  function dataValueOrEmpty(value) {
+    return value === null || value === undefined ? createEmptyData() : value;
+  }
+
+  function finishAccountOpen(dataValue, settingsValue, key, salt) {
+    var opened = finishUnlock(dataValue, settingsValue, false, "account", key, salt, null);
+    appReadyForSync = true;
+    try { localStorage.removeItem(SESSION_LOCKED_KEY); } catch (e) {}
+    requestPersistStorage();
+    var drive = driveModule();
+    if (drive && drive.isLinked()) drive.scheduleSync(1200);
+    return opened;
+  }
+
+  function finishAccountSession(remember, updatedAt) {
+    accountPersistent = Boolean(remember);
+    resetAutoLock();
+    var drive = driveModule();
+    if (!drive) return Promise.resolve();
+    if (!remember) return drive.sessionClear();
+    return drive.sessionSave(accountKey, {
+      user: accountUser,
+      salt: accountSalt,
+      iter: accountIter,
+      remember: true
+    });
+  }
+
+  function createAccountFromForm() {
+    var drive = driveModule();
+    if (!drive || !drive.cryptoAvailable()) {
+      showUnlockError("Este navegador no puede cifrar aquí. Abre la app en local o por HTTPS.");
+      return Promise.resolve(false);
+    }
+    var user = normalizeAccountUser(readFieldValue("unlock-username"));
+    var pass = readFieldValue("unlock-password");
+    var confirm = readFieldValue("unlock-confirm");
+    if (!user || user.length < 2) { showUnlockError("Escribe un usuario de al menos 2 letras."); return Promise.resolve(false); }
+    if (passwordLength(pass) < 10) { showUnlockError("Usa una contraseña de 10 caracteres o más."); return Promise.resolve(false); }
+    if (pass !== confirm) { showUnlockError("Las contraseñas no coinciden."); return Promise.resolve(false); }
+    if (Date.now() < state.unlockWaitUntil) { updateUnlockCooldown(); return Promise.resolve(false); }
+    var info = detectStoredEncryption();
+    if (info.enabled && !info.account) {
+      showUnlockError("Primero desbloquea la copia local existente; no se sobrescribe nada.");
+      return Promise.resolve(false);
+    }
+    if (!state.data || !state.settings) loadAll();
+    var rememberEl = document.getElementById("unlock-remember");
+    var remember = rememberEl ? Boolean(rememberEl.checked) : false;
+    var salt = bytesToBase64(secureRandomBytes(16));
+    var iter = 600000;
+    var btn = document.getElementById("unlock-submit");
+    if (btn) btn.disabled = true;
+    return drive.deriveVaultKey(pass, salt, iter, user, false).then(function (key) {
+      accountKey = key;
+      accountUser = user;
+      accountSalt = salt;
+      accountIter = iter;
+      accountRemember = remember;
+      keyMode = "account";
+      lastLocalUpdatedAt = Date.now();
+      state.locked = false;
+      saveData();
+      saveSettings();
+      return waitForSaves();
+    }).then(function () {
+      appReadyForSync = true;
+      hideLockScreen();
+      switchTab("panel");
+      resetAutoLock();
+      requestPersistStorage();
+      var upload = drive.isLinked() ? drive.syncNow(true) : Promise.resolve();
+      return upload.then(function () { return finishAccountSession(remember, lastLocalUpdatedAt); });
+    }).then(function () {
+      if (btn) btn.disabled = false;
+      showToast("Cuenta creada. Tus datos siguen intactos y ya están cifrados.", "ok");
+      return true;
+    }).catch(function () {
+      if (btn) btn.disabled = false;
+      showUnlockError("No se pudo crear la cuenta. No se ha borrado nada.");
+      return false;
+    });
+  }
+
+  function tryRestoreAccountSession(info) {
+    var drive = driveModule();
+    if (!drive || localStorage.getItem(SESSION_LOCKED_KEY) === "1") return;
+    drive.sessionLoad().then(function (session) {
+      if (!session || !session.key) return;
+      var user = normalizeAccountUser(session.user);
+      var dataPromise = info.dataAccount ? drive.decryptPayload(info.dataAccount, session.key, user, "state") : Promise.resolve(null);
+      var settingsPromise = info.settingsAccount ? drive.decryptPayload(info.settingsAccount, session.key, user, "settings").catch(function () { return null; }) : Promise.resolve(null);
+      return Promise.all([dataPromise, settingsPromise]).then(function (values) {
+        accountKey = session.key;
+        accountUser = user;
+        accountSalt = session.salt || (info.accountEnv ? info.accountEnv.salt : "");
+        accountIter = parseInt(session.iter, 10) || 600000;
+        accountRemember = true;
+        accountPersistent = true;
+        lastLocalUpdatedAt = accountUpdatedAtFromEnvelopes(info);
+        finishUnlock(dataValueOrEmpty(values[0]), values[1], false, "account", session.key, accountSalt, null);
+        appReadyForSync = true;
+        requestPersistStorage();
+        if (drive.isLinked()) drive.scheduleSync(1200);
+        showToast("Sesión recordada en este navegador.", "ok");
+      });
+    }).catch(function () {});
+  }
+
+  /* ---------- Controles de Drive en Ajustes ---------- */
+  function driveAccountBriefHTML() {
+    var drive = driveModule();
+    if (!drive || !drive.isLinked()) return briefText("Local · sin Drive");
+    return briefText(accountUser ? "Conectado · " + accountUser : "Conectado");
+  }
+
+  function buildDriveAccountHTML() {
+    var drive = driveModule();
+    var configured = drive && drive.isConfigured();
+    var available = drive && drive.canUseDrive();
+    var linked = drive && drive.isLinked();
+    var meta = drive ? drive.readMeta() : { lastSyncAt: 0, pendingSync: false };
+    var last = meta.lastSyncAt ? new Date(meta.lastSyncAt).toLocaleString() : "Todavía no hay sincronización";
+    return '<div class="drive-account">' +
+      '<div class="drive-account-status">' +
+        '<span class="drive-account-state">' + (linked ? "Drive conectado" : "Solo en este navegador") + '</span>' +
+        '<span class="field-hint">' + (accountUser ? "Cuenta: " + escapeHTML(accountUser) : "Sin cuenta de RentOS activa") + "</span>" +
+        '<span class="field-hint">Última copia: ' + escapeHTML(last) + (meta.pendingSync ? " · cambios pendientes" : "") + "</span>" +
+      "</div>" +
+      '<div class="toolbar drive-account-actions">' +
+        '<button type="button" class="btn btn-sm btn-secondary" data-action="drive-connect">' + (linked ? "Reconectar Drive" : "Conectar Drive") + "</button>" +
+        (linked ? '<button type="button" class="btn btn-sm btn-secondary" data-action="drive-sync">Sincronizar ahora</button>' +
+          '<button type="button" class="btn btn-sm btn-ghost" data-action="drive-unlink">Desvincular Drive</button>' : "") +
+      "</div>" +
+      (accountKey
+        ? '<label class="check-row settings-check"><input type="checkbox" data-change="account-remember"' + (accountRemember ? " checked" : "") + "><span>Mantener sesión iniciada en este navegador</span></label>" +
+          '<div class="toolbar">' +
+            '<button type="button" class="btn btn-sm btn-secondary" data-action="account-change">Cambiar contraseña / usuario</button>' +
+            '<button type="button" class="btn btn-sm btn-ghost btn-ghost-danger" data-action="account-logout">Cerrar sesión en este navegador</button>' +
+          "</div>"
+        : "") +
+      (!configured
+        ? '<p class="field-hint">Falta configurar <code>CLIENT_ID</code> en <code>drive.js</code>. La app sigue funcionando en local.</p>'
+        : (!available ? '<p class="field-hint">Drive necesita HTTPS (o localhost) y Web Crypto. En <code>file://</code> se usa solo el modo local.</p>' : "")) +
+    "</div>";
+  }
+
+  function handleDriveStatusClick() {
+    var drive = driveModule();
+    if (!drive) { openSettingsModal("data"); return; }
+    var label = document.getElementById("drive-indicator-label");
+    var text = label ? label.textContent : "";
+    if (text === "Reconectar") {
+      drive.connect().then(function () {
+        updateDriveIndicator("ok");
+        return drive.syncNow(true);
+      }).catch(function () { showToast("No se pudo reconectar Drive.", "warn"); });
+      return;
+    }
+    if (drive.isLinked()) {
+      drive.syncNow(true).then(function (res) {
+        var msg = res.status === "pulled" ? "Datos actualizados desde Drive."
+          : (res.status === "pushed" ? "Copia subida a Drive." : "Drive al día.");
+        showToast(msg, res.status === "error" ? "warn" : "ok");
+      });
+      return;
+    }
+    openSettingsModal("data");
+  }
+
+  function connectDriveFromLock() {
+    var drive = driveModule();
+    if (!drive || !drive.canUseDrive()) {
+      showUnlockError("Drive no está disponible aquí. Puedes seguir en local.");
+      return;
+    }
+    drive.connect().then(function () {
+      return drive.findFile();
+    }).then(function (file) {
+      if (!file) {
+        accountNoticeText = "No hay datos en Drive: crea tu cuenta y subiremos los de este navegador.";
+        setLockAccountMode("create");
+        return null;
+      }
+      return drive.downloadFile(file.id).then(function (text) {
+        var parsed = drive.parseVaultFile(text);
+        pendingDriveVault = { vault: parsed.vault, updatedAt: parsed.updatedAt, fileId: file.id };
+        accountNoticeText = "Inicia sesión para descifrar la copia de Drive.";
+        setLockAccountMode("unlock");
+      });
+    }).catch(function () {
+      showUnlockError("No se pudo conectar con Drive. Puedes seguir usando RentOS en local.");
+    });
+  }
+
+  function useLocalFromConnect() {
+    var drive = driveModule();
+    if (drive) drive.writeMeta({ skipDriveEntry: true });
+    hideLockScreen();
+    loadAll();
+    syncPanicFlag();
+    applySystemThemePreference();
+    applySettingsToDOM();
+    switchTab("panel");
+    appReadyForSync = true;
+  }
+
+  function connectDriveFromSettings() {
+    var drive = driveModule();
+    if (!drive) return;
+    drive.writeMeta({ skipDriveEntry: false });
+    drive.connect().then(function () {
+      updateDriveIndicator("ok");
+      if (state.settingsOpen) renderSettingsKeepingScroll();
+      showToast("Drive conectado.", "ok");
+    }).catch(function () {
+      showToast("No se pudo conectar Drive. Revisa CLIENT_ID y la conexión.", "warn");
+    });
+  }
+
+  function syncDriveFromSettings() {
+    var drive = driveModule();
+    if (!drive) return;
+    drive.syncNow(true).then(function (res) {
+      if (state.settingsOpen) renderSettingsKeepingScroll();
+      showToast(res.status === "pulled" ? "Datos actualizados desde Drive."
+        : (res.status === "pushed" ? "Copia subida a Drive." : "Drive al día."), res.status === "error" ? "warn" : "ok");
+    });
+  }
+
+  function unlinkDriveFromSettings() {
+    var drive = driveModule();
+    if (!drive) return;
+    drive.disconnect();
+    if (state.settingsOpen) renderSettingsKeepingScroll();
+    showToast("Drive desvinculado. Tus datos siguen en este navegador.", "info");
+  }
+
+  function logoutAccountFromSettings() {
+    var drive = driveModule();
+    Promise.resolve(drive ? drive.sessionClear() : null).then(function () {
+      accountRemember = false;
+      accountPersistent = false;
+      try { localStorage.setItem(SESSION_LOCKED_KEY, "1"); } catch (e) {}
+      closeModal();
+      lockApp(false);
+      prepareAccountLockScreen(detectStoredEncryption());
+      showToast("Sesión cerrada en este navegador.", "info");
+    });
+  }
+
+  function openChangeAccountModal() {
+    if (!accountKey) { showToast("Inicia sesión primero.", "warn"); return; }
+    openModal({
+      title: "Cambiar contraseña o usuario",
+      size: "sm",
+      className: "modal-account-change",
+      body:
+        '<form id="account-change-form" data-submit="account-change" novalidate>' +
+          '<div class="form-grid">' +
+            '<div class="field col-span-full">' +
+              '<label class="field-label" for="acct-current">Contraseña actual</label>' +
+              '<input id="acct-current" class="input" type="password" autocomplete="current-password" required>' +
+            "</div>" +
+            '<div class="field col-span-full">' +
+              '<label class="field-label" for="acct-user">Usuario</label>' +
+              '<input id="acct-user" class="input" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" value="' + escapeAttr(accountUser) + '" required>' +
+            "</div>" +
+            '<div class="field">' +
+              '<label class="field-label" for="acct-new">Nueva contraseña</label>' +
+              '<input id="acct-new" class="input" type="password" autocomplete="new-password" required>' +
+            "</div>" +
+            '<div class="field">' +
+              '<label class="field-label" for="acct-confirm">Repite la nueva</label>' +
+              '<input id="acct-confirm" class="input" type="password" autocomplete="new-password" required>' +
+            "</div>" +
+          "</div>" +
+          '<p class="field-hint">Se vuelve a cifrar tu bóveda con la nueva clave. No hay recuperación por correo.</p>' +
+        "</form>",
+      footer:
+        '<div></div><div class="modal-footer-right">' +
+          '<button type="button" class="btn btn-secondary" data-action="close-modal">Cancelar</button>' +
+          '<button type="submit" form="account-change-form" class="btn btn-primary">' + icon("check", 15) + "<span>Guardar</span></button>" +
+        "</div>"
+    });
+  }
+
+  function changeAccountCredentials() {
+    var drive = driveModule();
+    var current = readFieldValue("acct-current");
+    var newUser = normalizeAccountUser(readFieldValue("acct-user"));
+    var newPass = readFieldValue("acct-new");
+    var confirm = readFieldValue("acct-confirm");
+    if (!accountKey || !drive) { showToast("Inicia sesión primero.", "warn"); return; }
+    if (!newUser) { showToast("Escribe un usuario.", "danger"); return; }
+    if (passwordLength(newPass) < 10) { showToast("Usa una contraseña de 10 caracteres o más.", "danger"); return; }
+    if (newPass !== confirm) { showToast("Las contraseñas no coinciden.", "danger"); return; }
+    var info = detectStoredEncryption();
+    if (!info.dataAccount) { showToast("No hay bóveda local que cambiar.", "warn"); return; }
+    drive.deriveVaultKey(current, info.dataAccount.salt, info.dataAccount.iter, accountUser, false).then(function (currentKey) {
+      return drive.decryptPayload(info.dataAccount, currentKey, accountUser, "state");
+    }).then(function () {
+      var salt = bytesToBase64(secureRandomBytes(16));
+      return drive.deriveVaultKey(newPass, salt, 600000, newUser, false).then(function (key) {
+        accountKey = key;
+        accountUser = newUser;
+        accountSalt = salt;
+        accountIter = 600000;
+        lastLocalUpdatedAt = Date.now();
+        saveData();
+        saveSettings();
+        return waitForSaves();
+      });
+    }).then(function () {
+      if (!accountPersistent) return null;
+      return drive.sessionSave(accountKey, { user: accountUser, salt: accountSalt, iter: accountIter, remember: true });
+    }).then(function () {
+      closeModal();
+      showToast("Cuenta actualizada. La próxima vez usa el nuevo usuario y la nueva contraseña.", "ok");
+      if (drive.isLinked()) drive.syncNow(true);
+    }).catch(function () {
+      showToast("No se pudo cambiar. Comprueba la contraseña actual.", "danger");
+    });
   }
 
   var settingsSaveTimer = 0;
@@ -3521,7 +4139,7 @@
     state.unlockWaitUntil = guard.until;
   }
 
-  function registerUnlockFailure() {
+  function registerUnlockFailure(message) {
     appendPendingAudit("unlock_failed");
     state.unlockAttempts++;
     if (state.unlockAttempts >= 10 && safeGetItem(PANIC_FLAG_KEY) === "1") {
@@ -3535,7 +4153,7 @@
       state.unlockWaitUntil = Date.now() + wait * 1000;
     }
     writeUnlockGuard();
-    showUnlockError("Contraseña incorrecta." + (wait ? " Espera " + wait + " s." : ""));
+    showUnlockError((message || "Contraseña incorrecta.") + (wait ? " Espera " + wait + " s." : ""));
     updateUnlockCooldown();
   }
 
@@ -3642,8 +4260,10 @@
   }
 
   function performUnlock(password) {
+    if (accountMode === "create") return createAccountFromForm();
+    if (accountMode === "connect") return Promise.resolve(false);
     var info = detectStoredEncryption();
-    if (!info.enabled) { hideLockScreen(); return Promise.resolve(true); }
+    if (!info.enabled && !pendingDriveVault) { hideLockScreen(); return Promise.resolve(true); }
     if (info.corrupt) {
       showUnlockError("No se pueden leer los datos cifrados. No se ha borrado nada.");
       return Promise.resolve(false);
@@ -3662,6 +4282,13 @@
     }
     var btn = document.getElementById("unlock-submit");
     if (btn) btn.disabled = true;
+
+    if (info.account || pendingDriveVault) {
+      return unlockWithAccount(password, info).then(function (result) {
+        if (btn && Date.now() >= state.unlockWaitUntil) btn.disabled = false;
+        return result;
+      });
+    }
 
     if (info.keyring) {
       return unlockWithKeyring(password, info).catch(function () {
@@ -3754,6 +4381,10 @@
     appendPendingAudit("lock");
     cryptoKey = null;
     cryptoSalt = null;
+    accountKey = null;
+    if (!auto) {
+      try { localStorage.setItem(SESSION_LOCKED_KEY, "1"); } catch (e) {}
+    }
     state.locked = true;
     state.data = createEmptyData();
     state.settings = null;
@@ -3788,6 +4419,7 @@
     var toastBox = document.getElementById("toast-container");
     if (toastBox) toastBox.textContent = "";
     showLockScreen(auto ? "Bloqueado por inactividad. Escribe tu contraseña." : "");
+    if (keyMode === "account") prepareAccountLockScreen(detectStoredEncryption());
     updateLockIndicator();
   }
 
@@ -3801,6 +4433,7 @@
   function resetAutoLock() {
     clearAutoLock();
     if (!cryptoKey || state.locked) return;
+    if (accountPersistent && !autoLockExplicit) return;
     if (typeof window.setTimeout !== "function") return;
     var minutes = state.settings ? safeFiniteNumber(state.settings.autoLockMinutes, 10, 1, 30) : 10;
     autoLockTimer = window.setTimeout(function () { lockApp(true); }, Math.max(1, minutes) * 60000);
@@ -3834,6 +4467,8 @@
     } else {
       hidePrivacyCurtain();
       noteActivity();
+      var drive = driveModule();
+      if (drive && drive.isLinked() && accountKey) drive.scheduleSync(600);
     }
   }
 
@@ -4688,8 +5323,6 @@
   function openModal(opts) {
     var root = document.getElementById("modal-root");
     if (!root) return;
-    setPointerLightPaused(true);
-    document.documentElement.classList.add("has-modal");
     modalExitToken++;
     root.classList.remove("is-closing");
     root.classList.toggle("is-fresh", !root.classList.contains("is-open"));
@@ -4741,8 +5374,6 @@
       root.classList.remove("is-open", "is-closing");
       root.setAttribute("aria-hidden", "true");
       root.textContent = "";
-      setPointerLightPaused(false);
-      document.documentElement.classList.remove("has-modal");
     }
     if (dialog && typeof dialog.animate === "function" && motionLevel() !== "off") {
       root.classList.add("is-closing");
@@ -4846,7 +5477,6 @@
   var navPillResizeObserver = null;
   var hsvPointerRaf = 0;
   var resizeRaf = 0;
-  var scrollIdleTimer = 0;
 
   function raf(fn) {
     if (window.requestAnimationFrame) return window.requestAnimationFrame(fn);
@@ -5321,86 +5951,7 @@
   }
 
   /* ---------- Luz sutil que sigue al puntero ---------- */
-  var pointerLightRaf = 0;
-  var pendingLightX = 0;
-  var pendingLightY = 0;
-  var lightX = null;
-  var lightY = null;
-  var pointerLightOn = false;
-  var pointerLightPaused = false;
-  var pointerLightSpot = null;
 
-  function getPointerLightSpot() {
-    if (pointerLightSpot && pointerLightSpot.isConnected) return pointerLightSpot;
-    pointerLightSpot = document.querySelector(".ambient-spot");
-    return pointerLightSpot;
-  }
-
-  function setPointerLightPaused(paused) {
-    pointerLightPaused = Boolean(paused);
-    if (pointerLightPaused && pointerLightRaf) {
-      if (window.cancelAnimationFrame) window.cancelAnimationFrame(pointerLightRaf);
-      pointerLightRaf = 0;
-    }
-  }
-
-  function pointerLightAllowed() {
-    var root = document.documentElement;
-    if (root.getAttribute("data-effects") === "lite") return false;
-    if (root.getAttribute("data-animations") === "off") return false;
-    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
-    return true;
-  }
-
-  function stepPointerLight() {
-    if (lightX === null) { lightX = pendingLightX; lightY = pendingLightY; }
-    var dx = pendingLightX - lightX;
-    var dy = pendingLightY - lightY;
-    lightX += dx * 0.22;
-    lightY += dy * 0.22;
-    /* Las variables viven en la capa del fondo, nunca en :root: así mover el
-       ratón no invalida los estilos de Ajustes ni del resto del documento. */
-    var spot = getPointerLightSpot();
-    if (spot) {
-      spot.style.setProperty("--mx", (Math.round(lightX * 10) / 10) + "px");
-      spot.style.setProperty("--my", (Math.round(lightY * 10) / 10) + "px");
-      if (pointerLightOn) spot.classList.remove("is-faded");
-    }
-    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) pointerLightRaf = raf(stepPointerLight);
-    else pointerLightRaf = 0;
-  }
-
-  function initPointerLight() {
-    if (window.matchMedia && (window.matchMedia("(hover: none)").matches || window.matchMedia("(pointer: coarse)").matches)) return;
-    document.addEventListener("pointermove", function (ev) {
-      if (pointerLightPaused) return;
-      if (!pointerLightAllowed()) return;
-      pendingLightX = ev.clientX || 0;
-      pendingLightY = ev.clientY || 0;
-      pointerLightOn = true;
-      if (pointerLightRaf) return;
-      pointerLightRaf = raf(stepPointerLight);
-    }, { passive: true });
-    function fadePointerLight() {
-      pointerLightOn = false;
-      lightX = null;
-      lightY = null;
-      var spot = getPointerLightSpot();
-      if (spot) spot.classList.add("is-faded");
-    }
-    document.addEventListener("pointerleave", fadePointerLight, { passive: true });
-    window.addEventListener("pointerout", function (ev) {
-      if (!ev.relatedTarget) fadePointerLight();
-    }, { passive: true });
-  }
-
-  function markScrollingActivity() {
-    document.documentElement.classList.add("is-scrolling");
-    if (scrollIdleTimer) window.clearTimeout(scrollIdleTimer);
-    scrollIdleTimer = window.setTimeout(function () {
-      document.documentElement.classList.remove("is-scrolling");
-    }, 150);
-  }
 
   function initTopbarSentinel() {
     var sentinel = document.getElementById("topbar-sentinel");
@@ -5419,13 +5970,6 @@
       }, { passive: true });
     }
   }
-
-  window.addEventListener("scroll", markScrollingActivity, { passive: true });
-  document.addEventListener("wheel", function (ev) {
-    var wheelTarget = ev.target;
-    if (wheelTarget && wheelTarget.closest && wheelTarget.closest("#modal-root")) return;
-    markScrollingActivity();
-  }, { passive: true });
 
   function switchTab(tab) {
     if (state.locked) return;
@@ -8058,6 +8602,7 @@
 
   function buildSettingsBrandHTML() {
     return '<div class="settings-brand">' +
+      '<img class="settings-brand-logo" src="imagenes/logo-rentos.png" alt="RentOS" width="28" height="28" decoding="async">' +
       '<div class="settings-brand-text">' +
         '<div class="settings-brand-name">RentOS <span class="brand-version">' + escapeHTML(APP_VERSION) + "</span></div>" +
         '<div class="settings-brand-sub">Tus alquileres, en orden y sin líos.</div>' +
@@ -8182,7 +8727,8 @@
     "sec-staff": securityStaffBriefHTML,
     "sec-audit": securityAuditBriefHTML,
     "sec-diag": securityDiagBriefHTML,
-    "sec-device": securityDeviceBriefHTML
+    "sec-device": securityDeviceBriefHTML,
+    "drive-account": driveAccountBriefHTML
   };
 
   function refreshFoldBriefs() {
@@ -9020,6 +9566,9 @@
       contentHTML =
         buildSettingsSection("Lo que tienes guardado", buildSavedSummaryHTML()) +
         buildSettingsSection("Guardar y recuperar", buildBackupReminderHTML() + buildBackupControlsHTML("import-json-input")) +
+        settingsFold("drive-account", "Google Drive y cuenta", driveAccountBriefHTML(), function () {
+          return buildDriveAccountHTML();
+        }) +
         buildSettingsSection("Datos del propietario / arrendador", buildOwnerSettingsHTML()) +
         buildSettingsSection("Mensajes rápidos de WhatsApp", buildWaTemplatesHTML()) +
         buildSettingsSection("Empezar de cero", buildStartOverControlsHTML());
@@ -9097,6 +9646,7 @@
       "new-block", "toggle-cleaning", "import-ics", "ics-import-run", "export-ics", "save-wa-templates", "reset-wa-templates",
       "insert-token", "wa-client", "force-save-client", "use-duplicate-client",
       "copy-client-phone", "wa-copy-phone", "wa-copy-msg", "wa-open", "wa-template",
+      "drive-connect", "drive-sync", "drive-unlink", "account-logout", "account-change",
       "save-res", "delete-res", "toggle-archive-prop", "archive-prop-confirm", "force-delete-prop",
       "res-type", "rp-nav", "rp-day", "res-dur", "res-guests", "res-mark-all-paid", "res-recalc-price"
     ];
@@ -9788,6 +10338,22 @@
       openPinModal("enter");
     } else if (action === "staff-exit") {
       openPinModal("exit");
+    } else if (action === "drive-status") {
+      handleDriveStatusClick();
+    } else if (action === "account-connect-drive") {
+      connectDriveFromLock();
+    } else if (action === "account-use-local") {
+      useLocalFromConnect();
+    } else if (action === "drive-connect") {
+      connectDriveFromSettings();
+    } else if (action === "drive-sync") {
+      syncDriveFromSettings();
+    } else if (action === "drive-unlink") {
+      unlinkDriveFromSettings();
+    } else if (action === "account-logout") {
+      logoutAccountFromSettings();
+    } else if (action === "account-change") {
+      openChangeAccountModal();
     } else if (action === "settings-fold") {
       toggleSettingsFold(target.getAttribute("data-fold") || "");
     } else if (action === "setting-set") {
@@ -10027,7 +10593,19 @@
     var ch = target.getAttribute("data-change");
     if (!ch) return;
 
-    if (ch === "global-prop-filter") {
+    if (ch === "account-remember") {
+      var rememberDrive = driveModule();
+      if (target.checked && accountKey && rememberDrive) {
+        accountRemember = true;
+        accountPersistent = true;
+        rememberDrive.sessionSave(accountKey, { user: accountUser, salt: accountSalt, iter: accountIter, remember: true });
+      } else {
+        accountRemember = false;
+        accountPersistent = false;
+        if (rememberDrive) rememberDrive.sessionClear();
+        resetAutoLock();
+      }
+    } else if (ch === "global-prop-filter") {
       state.globalPropFilter = target.value;
       if (target.options && target.selectedIndex >= 0) {
         target.setAttribute("title", target.options[target.selectedIndex].text);
@@ -10131,6 +10709,10 @@
         kdfIterations: ["600000", "800000", "1000000"],
         decimals: ["0", "2"]
       };
+      if (selKey === "autoLockMinutes") {
+        autoLockExplicit = true;
+        try { localStorage.setItem("rentos_autolock_explicit", "1"); } catch (e) {}
+      }
       if (selKey === "checkInTime" || selKey === "checkOutTime") {
         if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(target.value)) return;
         state.settings[selKey] = target.value;
@@ -10302,6 +10884,10 @@
     if (!action) return;
     ev.preventDefault();
 
+    if (action === "account-change") {
+      changeAccountCredentials();
+      return;
+    }
     if (action === "unlock-app") {
       var unlockPw = readFieldValue("unlock-password");
       performUnlock(unlockPw);
@@ -10751,7 +11337,6 @@
     initTopbarSentinel();
     setupAccordionAnimations();
     initGlobalTooltip();
-    initPointerLight();
     updateNavPills();
     observeNavPills();
     if (window.matchMedia) {
@@ -10765,7 +11350,22 @@
         });
       }
     }
+    initDriveLayer();
+    requestPersistStorage();
     var info = detectStoredEncryption();
+    if (info.account) {
+      showLockScreen("");
+      prepareAccountLockScreen(info);
+      tryRestoreAccountSession(info);
+      updateLockIndicator();
+      return;
+    }
+    if (!info.enabled && shouldOfferDriveEntry()) {
+      showLockScreen("");
+      setLockAccountMode("connect");
+      updateLockIndicator();
+      return;
+    }
     if (info.enabled) {
       var lockMsg = "";
       if (info.corrupt) lockMsg = "No se pueden leer los datos cifrados. No se ha borrado nada.";
@@ -10783,6 +11383,7 @@
       applySettingsToDOM();
       switchTab("panel");
     }
+    appReadyForSync = true;
     updateLockIndicator();
   }
 

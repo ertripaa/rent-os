@@ -6,6 +6,8 @@ local. Las directivas que solo aplica el servidor (`frame-ancestors`, HSTS,
 `Permissions-Policy`, etc.) deben añadirse como cabeceras HTTP al publicar por
 HTTPS.
 
+> Nota: si algún día se publica con cabeceras HTTP de servidor, `Cross-Origin-Opener-Policy` debe ser `same-origin-allow-popups` (no `same-origin`) para no bloquear la ventana de inicio de sesión de Google Drive.
+
 ## CSP de referencia
 
 ```http
@@ -23,7 +25,7 @@ X-Frame-Options: DENY
 X-Content-Type-Options: nosniff
 Referrer-Policy: no-referrer
 Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), interest-cohort=()
-Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Opener-Policy: same-origin-allow-popups
 Cross-Origin-Embedder-Policy: require-corp
 Cross-Origin-Resource-Policy: same-origin
 Cache-Control: no-store
@@ -48,7 +50,7 @@ midominio.example {
         X-Content-Type-Options "nosniff"
         Referrer-Policy "no-referrer"
         Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), interest-cohort=()"
-        Cross-Origin-Opener-Policy "same-origin"
+        Cross-Origin-Opener-Policy "same-origin-allow-popups"
         Cross-Origin-Embedder-Policy "require-corp"
         Cross-Origin-Resource-Policy "same-origin"
         Cache-Control "no-store"
@@ -91,7 +93,7 @@ server {
     add_header X-Content-Type-Options "nosniff" always;
     add_header Referrer-Policy "no-referrer" always;
     add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), interest-cohort=()" always;
-    add_header Cross-Origin-Opener-Policy "same-origin" always;
+    add_header Cross-Origin-Opener-Policy "same-origin-allow-popups" always;
     add_header Cross-Origin-Embedder-Policy "require-corp" always;
     add_header Cross-Origin-Resource-Policy "same-origin" always;
     add_header Cache-Control "no-store" always;
@@ -113,7 +115,7 @@ server {
   Header always set X-Content-Type-Options "nosniff"
   Header always set Referrer-Policy "no-referrer"
   Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), interest-cohort=()"
-  Header always set Cross-Origin-Opener-Policy "same-origin"
+  Header always set Cross-Origin-Opener-Policy "same-origin-allow-popups"
   Header always set Cross-Origin-Embedder-Policy "require-corp"
   Header always set Cross-Origin-Resource-Policy "same-origin"
   Header always set Cache-Control "no-store"
