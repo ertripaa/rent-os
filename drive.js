@@ -25,7 +25,6 @@
   const FILE_SCHEMA = 1;
   const DRIVE_API = "https://www.googleapis.com/drive/v3";
   const DRIVE_UPLOAD = "https://www.googleapis.com/upload/drive/v3";
-  const GIS_SRC = "https://accounts.google.com/gsi/client";
 
   /* ------------------------------------------------------------------ */
   /* Utilidades binarias                                                 */
@@ -277,29 +276,25 @@
     return isConfigured() && window.location.protocol !== "file:" && cryptoAvailable();
   }
 
+  function gisReady() {
+    return Boolean(window.google && window.google.accounts && window.google.accounts.oauth2);
+  }
+
   function loadGis() {
-    if (window.google && window.google.accounts && window.google.accounts.oauth2) return Promise.resolve();
+    if (gisReady()) return Promise.resolve();
     if (!isConfigured()) return Promise.reject(new Error("CLIENT_ID sin configurar."));
     if (gisLoader) return gisLoader;
+    /* El script de Google se carga estáticamente desde index.html (async defer).
+       Aquí solo esperamos a que exponga su API: no se asigna ninguna URL a
+       script.src, por lo que no se toca el sink TrustedScriptURL. */
     gisLoader = new Promise(function (resolve, reject) {
-      const existing = document.querySelector('script[data-rentos-gis]');
-      if (existing) {
-        existing.addEventListener("load", function () { resolve(); });
-        existing.addEventListener("error", function () { reject(new Error("No se pudo cargar Google.")); });
-        return;
+      var started = Date.now();
+      function check() {
+        if (gisReady()) { resolve(); return; }
+        if (Date.now() - started > 12000) { reject(new Error("No se pudo cargar Google.")); return; }
+        window.setTimeout(check, 120);
       }
-      const script = document.createElement("script");
-      script.src = GIS_SRC;
-      script.async = true;
-      script.defer = true;
-      script.setAttribute("data-rentos-gis", "1");
-      script.addEventListener("load", function () { resolve(); });
-      script.addEventListener("error", function () { reject(new Error("No se pudo cargar Google.")); });
-      (document.head || document.documentElement).appendChild(script);
-    }).then(function () {
-      if (!(window.google && window.google.accounts && window.google.accounts.oauth2)) {
-        throw new Error("Google Identity no disponible.");
-      }
+      check();
     });
     return gisLoader;
   }

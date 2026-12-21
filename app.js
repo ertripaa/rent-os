@@ -1,12 +1,12 @@
 /* ==========================================================================
-   RentOS v1.10 — Lógica principal (JavaScript Vanilla clásico)
+   RentOS v1.11 — Lógica principal (JavaScript Vanilla clásico)
    Un solo archivo para escritorio (completo) y móvil (Modo Rápido).
    Persistencia 100% local en localStorage, sin módulos ni dependencias.
    ========================================================================== */
 (function () {
   "use strict";
 
-  var APP_VERSION = "v1.10";
+  var APP_VERSION = "v1.11";
   var THEME_SCHEMA_VERSION = 2;
   var STORAGE_DATA_KEY = "rentos_v05_data"; // Conserva intactos todos los datos existentes
   var STORAGE_SETTINGS_KEY = "rentos_v05_settings";
@@ -1979,7 +1979,7 @@
     var lines = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
-      "PRODID:-//RentOS//v1.10//ES",
+      "PRODID:-//RentOS//v1.11//ES",
       "CALSCALE:GREGORIAN",
       "METHOD:PUBLISH",
       "X-WR-CALNAME:" + icsEscapeLine("RentOS · " + prop.name)
