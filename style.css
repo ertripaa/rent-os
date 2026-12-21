@@ -1,5 +1,5 @@
 /* ==========================================================================
-   RentOS v1.9 — Sistema de diseño técnico oscuro + Modo Rápido móvil
+   RentOS v1.10 — Sistema de diseño técnico oscuro + Modo Rápido móvil
    ========================================================================== */
 
 :root {
@@ -6811,3 +6811,24 @@ html[data-color-scheme="light"] select option { background: #FFFFFF; color: #111
 .drive-indicator.is-pending .drive-dot { background: var(--warn); }
 .drive-indicator.is-warn .drive-dot { background: var(--warn); }
 .drive-indicator.is-local .drive-dot { background: var(--muted); }
+
+/* ==========================================================================
+   RentOS v1.10 — Visibilidad real de campos y coherencia del acceso
+   ========================================================================== */
+
+/* El atributo hidden siempre gana: ningún display de componente puede anularlo */
+[hidden] { display: none !important; }
+
+/* Campos de la pantalla de acceso separados por estado */
+.lock-form .field { min-width: 0; }
+#account-user-field,
+#account-confirm-field { gap: 6px; }
+#account-remember-row { align-items: center; gap: 8px; }
+#account-remember-row input[type="checkbox"] { flex-shrink: 0; }
+.lock-account-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+.lock-form #account-switch-action { margin-top: 2px; }

@@ -1,12 +1,12 @@
 /* ==========================================================================
-   RentOS v1.9 — Lógica principal (JavaScript Vanilla clásico)
+   RentOS v1.10 — Lógica principal (JavaScript Vanilla clásico)
    Un solo archivo para escritorio (completo) y móvil (Modo Rápido).
    Persistencia 100% local en localStorage, sin módulos ni dependencias.
    ========================================================================== */
 (function () {
   "use strict";
 
-  var APP_VERSION = "v1.9";
+  var APP_VERSION = "v1.10";
   var THEME_SCHEMA_VERSION = 2;
   var STORAGE_DATA_KEY = "rentos_v05_data"; // Conserva intactos todos los datos existentes
   var STORAGE_SETTINGS_KEY = "rentos_v05_settings";
@@ -1979,7 +1979,7 @@
     var lines = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
-      "PRODID:-//RentOS//v1.9//ES",
+      "PRODID:-//RentOS//v1.10//ES",
       "CALSCALE:GREGORIAN",
       "METHOD:PUBLISH",
       "X-WR-CALNAME:" + icsEscapeLine("RentOS · " + prop.name)
@@ -3194,6 +3194,7 @@
   var lastLocalUpdatedAt = 0;
   var pendingDriveVault = null;
   var accountMode = "unlock";
+  var accountNoticeText = "";
   var autoLockExplicit = safeGetItem("rentos_autolock_explicit") === "1";
   var SESSION_LOCKED_KEY = "rentos_session_locked";
 
@@ -3337,38 +3338,59 @@
   }
 
   /* ---------- Pantalla de acceso de la cuenta ---------- */
+  var lastLockModeBeforeConnect = "local";
+
   function setLockAccountMode(mode) {
+    if (mode !== "connect" && accountMode === "connect") lastLockModeBeforeConnect = mode;
+    else if (mode === "connect" && accountMode !== "connect") lastLockModeBeforeConnect = accountMode;
     accountMode = mode;
     var isConnect = mode === "connect";
     var isCreate = mode === "create";
+    var isUnlock = mode === "unlock";
+    var isLocal = mode === "local";
     var userField = document.getElementById("account-user-field");
-    if (userField) userField.hidden = isConnect;
+    if (userField) userField.hidden = !(isUnlock || isCreate);
     var passField = document.getElementById("account-password-field");
     if (passField) passField.hidden = isConnect;
     var confirmField = document.getElementById("account-confirm-field");
     if (confirmField) confirmField.hidden = !isCreate;
     var rememberRow = document.getElementById("account-remember-row");
-    if (rememberRow) rememberRow.hidden = isConnect;
+    if (rememberRow) rememberRow.hidden = !(isUnlock || isCreate);
     var notice = document.getElementById("account-notice");
     if (notice) {
-      notice.hidden = !accountNoticeText;
-      notice.textContent = accountNoticeText;
+      var showNotice = !isLocal && Boolean(accountNoticeText);
+      notice.hidden = !showNotice;
+      notice.textContent = showNotice ? accountNoticeText : "";
     }
     var driveActions = document.getElementById("account-drive-actions");
     if (driveActions) driveActions.hidden = !isConnect;
+    var switchBtn = document.getElementById("account-switch-action");
+    if (switchBtn) {
+      var canSwitch = isConnect
+        ? (lastLockModeBeforeConnect === "unlock" || lastLockModeBeforeConnect === "local")
+        : (isUnlock && (Boolean(pendingDriveVault) || Boolean(driveModule() && driveModule().canUseDrive())));
+      switchBtn.hidden = !canSwitch;
+      switchBtn.textContent = isConnect ? "Volver a desbloquear" : "Conectar con Google Drive";
+    }
     var title = document.getElementById("lock-title");
-    if (title) title.textContent = isCreate ? "Crear cuenta de RentOS" : (isConnect ? "RentOS" : "RentOS · Iniciar sesión");
+    if (title) {
+      title.textContent = isCreate
+        ? "Crear cuenta de RentOS"
+        : (isUnlock ? "RentOS · Iniciar sesión" : (isConnect ? "RentOS" : "RentOS protegido"));
+    }
     var sub = document.getElementById("lock-sub");
     if (sub) {
       sub.textContent = isCreate
         ? "Tu contraseña cifra tus datos en Drive y en este navegador."
-        : (isConnect ? "Conecta tu Drive privado o sigue usando RentOS solo en este dispositivo." : "Escribe tu usuario y contraseña para abrir tu bóveda.");
+        : (isConnect
+            ? "Conecta tu Drive privado o sigue usando RentOS solo en este dispositivo."
+            : (isUnlock ? "Escribe tu usuario y contraseña para abrir tu bóveda." : "Escribe tu contraseña para abrir tus datos en este dispositivo."));
     }
     var submit = document.getElementById("unlock-submit");
     if (submit) {
       submit.hidden = isConnect;
       var lbl = submit.querySelector("span");
-      if (lbl) lbl.textContent = isCreate ? "Crear cuenta" : "Entrar";
+      if (lbl) lbl.textContent = isCreate ? "Crear cuenta" : "Desbloquear";
     }
   }
 
@@ -3649,6 +3671,16 @@
   }
 
   function useLocalFromConnect() {
+    var info = detectStoredEncryption();
+    if (info.enabled) {
+      if (info.account) {
+        prepareAccountLockScreen(info);
+      } else {
+        showLockScreen("");
+        setLockAccountMode("local");
+      }
+      return;
+    }
     var drive = driveModule();
     if (drive) drive.writeMeta({ skipDriveEntry: true });
     hideLockScreen();
@@ -4420,6 +4452,7 @@
     if (toastBox) toastBox.textContent = "";
     showLockScreen(auto ? "Bloqueado por inactividad. Escribe tu contraseña." : "");
     if (keyMode === "account") prepareAccountLockScreen(detectStoredEncryption());
+    else setLockAccountMode("local");
     updateLockIndicator();
   }
 
@@ -10340,6 +10373,9 @@
       openPinModal("exit");
     } else if (action === "drive-status") {
       handleDriveStatusClick();
+    } else if (action === "account-switch-action") {
+      if (accountMode === "connect") setLockAccountMode(lastLockModeBeforeConnect);
+      else setLockAccountMode("connect");
     } else if (action === "account-connect-drive") {
       connectDriveFromLock();
     } else if (action === "account-use-local") {
@@ -11371,6 +11407,7 @@
       if (info.corrupt) lockMsg = "No se pueden leer los datos cifrados. No se ha borrado nada.";
       else if (!cryptoAvailable()) lockMsg = "Este navegador no puede descifrar aquí. Abre la app en local o por HTTPS.";
       showLockScreen(lockMsg);
+      setLockAccountMode("local");
       if (info.corrupt || !cryptoAvailable()) {
         var unlockBtn = document.getElementById("unlock-submit");
         if (unlockBtn) unlockBtn.disabled = true;
