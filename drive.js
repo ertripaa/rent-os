@@ -8,7 +8,7 @@
   /* ------------------------------------------------------------------ */
   /* Configuración                                                       */
   /* ------------------------------------------------------------------ */
-  const CLIENT_ID = "TU_CLIENT_ID_AQUI";
+  const CLIENT_ID = "59339615549-ci0angsnm0k14d157bggvat8msrsl7ug.apps.googleusercontent.com";
   const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.appdata";
   const FILE_NAME = "rent_os_data.json";
   const META_KEY = "rentos_drive_meta";
