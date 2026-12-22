@@ -1,12 +1,12 @@
 /* ==========================================================================
-   RentOS v1.13 — Lógica principal (JavaScript Vanilla clásico)
+   RentOS v1.14 — Lógica principal (JavaScript Vanilla clásico)
    Un solo archivo para escritorio (completo) y móvil (Modo Rápido).
    Persistencia 100% local en localStorage, sin módulos ni dependencias.
    ========================================================================== */
 (function () {
   "use strict";
 
-  var APP_VERSION = "v1.13";
+  var APP_VERSION = "v1.14";
   var THEME_SCHEMA_VERSION = 2;
   var STORAGE_DATA_KEY = "rentos_v05_data"; // Conserva intactos todos los datos existentes
   var STORAGE_SETTINGS_KEY = "rentos_v05_settings";
@@ -421,7 +421,7 @@
     storageBlocked: false,
     dataBlocked: false,
     settingsBlocked: false,
-    locked: false,
+    locked: true,
     unlockAttempts: 0,
     unlockWaitUntil: 0,
     pendingImport: null,
@@ -1410,29 +1410,29 @@
   }
 
   function getProperty(id) {
-    for (var i = 0; i < state.data.properties.length; i++) {
-      if (state.data.properties[i].id === id) return state.data.properties[i];
+    for (var i = 0; i < getData().properties.length; i++) {
+      if (getData().properties[i].id === id) return getData().properties[i];
     }
     return null;
   }
 
   function getClient(id) {
-    for (var i = 0; i < state.data.clients.length; i++) {
-      if (state.data.clients[i].id === id) return state.data.clients[i];
+    for (var i = 0; i < getData().clients.length; i++) {
+      if (getData().clients[i].id === id) return getData().clients[i];
     }
     return null;
   }
 
   function getReservation(id) {
-    for (var i = 0; i < state.data.reservations.length; i++) {
-      if (state.data.reservations[i].id === id) return state.data.reservations[i];
+    for (var i = 0; i < getData().reservations.length; i++) {
+      if (getData().reservations[i].id === id) return getData().reservations[i];
     }
     return null;
   }
 
   function getExpense(id) {
-    for (var i = 0; i < state.data.expenses.length; i++) {
-      if (state.data.expenses[i].id === id) return state.data.expenses[i];
+    for (var i = 0; i < getData().expenses.length; i++) {
+      if (getData().expenses[i].id === id) return getData().expenses[i];
     }
     return null;
   }
@@ -1482,8 +1482,8 @@
   }
 
   function findOverlap(propertyId, checkIn, checkOut, excludeId) {
-    for (var i = 0; i < state.data.reservations.length; i++) {
-      var r = state.data.reservations[i];
+    for (var i = 0; i < getData().reservations.length; i++) {
+      var r = getData().reservations[i];
       if (r.propertyId !== propertyId) continue;
       if (excludeId && r.id === excludeId) continue;
       if (bookingsOverlap(checkIn, checkOut, r.checkIn, r.checkOut)) {
@@ -1511,8 +1511,8 @@
       if (existingById) return existingById.id;
     }
     var lower = name.toLowerCase();
-    for (var i = 0; i < state.data.clients.length; i++) {
-      var c = state.data.clients[i];
+    for (var i = 0; i < getData().clients.length; i++) {
+      var c = getData().clients[i];
       if (c.name.trim().toLowerCase() === lower) {
         if (!c.phone && draft.clientPhone) c.phone = cleanTrim(draft.clientPhone, 40).replace(/[^0-9+().\-\s]/g, "");
         if (!c.dni && draft.clientDni) c.dni = cleanTrim(draft.clientDni, 40);
@@ -1530,12 +1530,12 @@
       notes: cleanText(draft.clientNotes, SECURITY_LIMITS.stringLong).trim(),
       createdAt: todayISO()
     };
-    state.data.clients.push(newClient);
+    getData().clients.push(newClient);
     return newClient.id;
   }
 
   function getActiveProperties() {
-    return state.data.properties.filter(function (p) { return !p.archived; });
+    return getData().properties.filter(function (p) { return !p.archived; });
   }
 
   /* ========================================================================
@@ -1552,8 +1552,8 @@
   function findDuplicateClient(name, phone, excludeId) {
     var phoneDigits = normalizePhoneDigits(phone);
     var nameKey = normalizeNameKey(name);
-    for (var i = 0; i < state.data.clients.length; i++) {
-      var c = state.data.clients[i];
+    for (var i = 0; i < getData().clients.length; i++) {
+      var c = getData().clients[i];
       if (excludeId && c.id === excludeId) continue;
       if (phoneDigits.length >= 6 && normalizePhoneDigits(c.phone) === phoneDigits) return c;
       if (nameKey && normalizeNameKey(c.name) === nameKey) return c;
@@ -1607,14 +1607,16 @@
   }
 
   function isCleaningDone(propId, dateISO) {
-    return Boolean(state.data && state.data.cleanings && state.data.cleanings[cleaningKey(propId, dateISO)]);
+    if (!state.data) return false;
+    var d = getData();
+    return Boolean(d.cleanings && d.cleanings[cleaningKey(propId, dateISO)]);
   }
 
   function setCleaningDone(propId, dateISO, done) {
-    if (!state.data.cleanings || typeof state.data.cleanings !== "object") state.data.cleanings = Object.create(null);
+    if (!getData().cleanings || typeof getData().cleanings !== "object") getData().cleanings = Object.create(null);
     var k = cleaningKey(propId, dateISO);
-    if (done) state.data.cleanings[k] = true;
-    else delete state.data.cleanings[k];
+    if (done) getData().cleanings[k] = true;
+    else delete getData().cleanings[k];
   }
 
   function reservationMatchesLegend(r, filter) {
@@ -1713,7 +1715,7 @@
     var startOffset = getWeekdayOffset(firstISO);
     var daysInMonth = getDaysInMonth(cursorP.y, cursorP.m);
     var totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
-    var reservations = state.data.reservations.filter(function (r) {
+    var reservations = getData().reservations.filter(function (r) {
       return state.globalPropFilter === "all" || r.propertyId === state.globalPropFilter;
     });
     var weekdays = getWeekdayLabels();
@@ -1808,7 +1810,7 @@
     var propLabel = state.finPropFilter !== "all" && getProperty(state.finPropFilter) ? " · " + getProperty(state.finPropFilter).name : "";
     var pendingRes = getPendingReservations(state.finPropFilter);
     var depositRes = getDepositReservations(state.finPropFilter);
-    var expenses = state.data.expenses.filter(function (e) {
+    var expenses = getData().expenses.filter(function (e) {
       if (!dateMatchesPeriod(e.date, state.finPeriodMode, state.finCursor)) return false;
       if (state.finPropFilter !== "all") {
         if (e.propertyId === "general") {
@@ -1979,12 +1981,12 @@
     var lines = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
-      "PRODID:-//RentOS//v1.13//ES",
+      "PRODID:-//RentOS//v1.14//ES",
       "CALSCALE:GREGORIAN",
       "METHOD:PUBLISH",
       "X-WR-CALNAME:" + icsEscapeLine("RentOS · " + prop.name)
     ];
-    var list = state.data.reservations.filter(function (r) { return r.propertyId === propId; });
+    var list = getData().reservations.filter(function (r) { return r.propertyId === propId; });
     list.sort(function (a, b) { return a.checkIn.localeCompare(b.checkIn); });
     list.forEach(function (r) {
       var isBlock = r.type === "block";
@@ -2095,7 +2097,7 @@
           depositStatus: "no_aplica",
           notes: cleanText(noteBase, SECURITY_LIMITS.stringLong).trim()
         };
-        state.data.reservations.push(rec);
+        getData().reservations.push(rec);
         added++;
       });
       if (added > 0) saveData();
@@ -2180,17 +2182,17 @@
       var v = String(s || "").toLowerCase();
       return v.normalize ? v.normalize("NFD").replace(/[\u0300-\u036f]/g, "") : v;
     }
-    var clients = state.data.clients.filter(function (c) {
+    var clients = getData().clients.filter(function (c) {
       if (norm(c.name).indexOf(qNorm) !== -1) return true;
       if (norm(c.email).indexOf(qNorm) !== -1) return true;
       if (norm(c.dni).indexOf(qNorm) !== -1) return true;
       if (digits.length >= 3 && normalizePhoneDigits(c.phone).indexOf(digits) !== -1) return true;
       return false;
     }).slice(0, 8);
-    var props = state.data.properties.filter(function (p) {
+    var props = getData().properties.filter(function (p) {
       return norm(p.name).indexOf(qNorm) !== -1 || norm(p.type).indexOf(qNorm) !== -1;
     }).slice(0, 6);
-    var reservations = state.data.reservations.filter(function (r) {
+    var reservations = getData().reservations.filter(function (r) {
       if (r.type === "block") {
         return norm(r.notes).indexOf(qNorm) !== -1 || norm("bloqueo").indexOf(qNorm) !== -1;
       }
@@ -2708,6 +2710,36 @@
       cleanings: Object.create(null)
     };
   }
+
+  /* ========================================================================
+     v1.14 — Acceso blindado al estado: nunca leer .properties sobre null.
+     Si la app está bloqueada devuelve estructuras vacías; si está desbloqueada
+     repara cualquier colección ausente/corrupta.
+     ======================================================================== */
+  function ensureState() {
+    if (state.locked) return null;
+    var d = state.data;
+    if (!isPlainObject(d)) {
+      d = createEmptyData();
+      state.data = d;
+    }
+    if (!Array.isArray(d.properties)) d.properties = [];
+    if (!Array.isArray(d.clients)) d.clients = [];
+    if (!Array.isArray(d.reservations)) d.reservations = [];
+    if (!Array.isArray(d.expenses)) d.expenses = [];
+    if (!isPlainObject(d.cleanings)) d.cleanings = Object.create(null);
+    return d;
+  }
+
+  function getData() {
+    var d = ensureState();
+    return d || createEmptyData();
+  }
+
+  function getProperties() { return getData().properties; }
+  function getClients() { return getData().clients; }
+  function getReservations() { return getData().reservations; }
+  function getExpenses() { return getData().expenses; }
 
   /* ========================================================================
      Almacenamiento blindado, protección opcional con contraseña y bloqueo
@@ -3249,7 +3281,7 @@
   }
 
   function accountSnapshot() {
-    return { data: state.data, settings: state.settings };
+    return { data: getData(), settings: state.settings || createDefaultSettings() };
   }
 
   function accountUpdatedAtFromEnvelopes(info) {
@@ -3287,6 +3319,9 @@
     var drive = driveModule();
     if (!drive || !drive.canUseDrive()) return false;
     if (drive.readMeta().skipDriveEntry) return false;
+    /* v1.14: si Google Identity (GIS) no está disponible (bloqueado, sin red o
+       aún no cargado), no se bloquea el arranque: la app abre en modo local. */
+    if (!(window.google && window.google.accounts && window.google.accounts.oauth2)) return false;
     return true;
   }
 
@@ -3498,13 +3533,17 @@
     resetAutoLock();
     var drive = driveModule();
     if (!drive) return Promise.resolve();
-    drive.writeMeta({ remember: Boolean(remember) });
-    if (!remember) return drive.sessionClear();
-    return drive.sessionSave(accountKey, {
+    try { drive.writeMeta({ remember: Boolean(remember) }); } catch (e) {}
+    if (!remember) return Promise.resolve(drive.sessionClear()).catch(function () {});
+    return Promise.resolve(drive.sessionSave(accountKey, {
       user: accountUser,
       salt: accountSalt,
       iter: accountIter,
       remember: true
+    })).catch(function () {
+      /* v1.14: si IndexedDB falla (modo privado/cuota), la sesión abierta sigue siendo válida. */
+      accountPersistent = false;
+      return null;
     });
   }
 
@@ -5079,7 +5118,7 @@
 
   function exportExpensesCSV() {
     var rows = [["Fecha", "Vivienda", "Categoría", "Concepto", "Importe", "Forma de pago"]];
-    state.data.expenses.forEach(function (e) {
+    getData().expenses.forEach(function (e) {
       var prop = getProperty(e.propertyId);
       rows.push([
         e.date,
@@ -5496,8 +5535,9 @@
   function syncGlobalPropSelect() {
     var sel = document.getElementById("global-prop-filter");
     if (!sel) return;
+    if (state.locked) return;
     var html = '<option value="all">Todas las viviendas</option>';
-    state.data.properties.forEach(function (p) {
+    getProperties().forEach(function (p) {
       var lbl = p.name + (p.archived ? " (archivada)" : "");
       html += '<option value="' + escapeHTML(p.id) + '"' +
         (state.globalPropFilter === p.id ? " selected" : "") + ">" +
@@ -6045,35 +6085,80 @@
     }
   }
 
+  function renderViewError(tab, err) {
+    var safeTab = (tab === "panel" || tab === "calendario" || tab === "clientes" || tab === "propiedades" || tab === "finanzas") ? tab : "panel";
+    var container = document.getElementById("view-" + safeTab);
+    if (!container) return;
+    var msg = err && err.message ? err.message : String(err || "Error inesperado");
+    try {
+      var sections = document.querySelectorAll(".view-section");
+      Array.prototype.forEach.call(sections, function (sec) {
+        if (sec && sec.classList) sec.classList.toggle("is-active", sec.id === "view-" + safeTab);
+      });
+    } catch (e) {}
+    try {
+      setHTML(container,
+        '<div class="render-error" role="alert">' +
+          "<h3>No se ha podido mostrar esta sección</h3>" +
+          "<p>" + escapeHTML(msg) + "</p>" +
+          '<button type="button" class="btn btn-primary" data-action="go-tab" data-tab="panel">Volver a Inicio</button>' +
+        "</div>");
+    } catch (e) {}
+  }
+
+  function showLockScreenIfHidden() {
+    var lockScreen = document.getElementById("lock-screen");
+    if (lockScreen && lockScreen.hidden) showLockScreen("");
+  }
+
   function switchTab(tab) {
-    if (state.locked) return;
-    if (state.staffMode && (tab === "clientes" || tab === "finanzas")) {
-      showToast("Esa sección está oculta en modo Staff.", "warn");
-      tab = "panel";
+    if (state.locked) {
+      showLockScreenIfHidden();
+      return;
     }
-    if (isMobileView() && isTabHiddenOnMobile(tab) && !mobileFullSectionsEnabled()) {
-      tab = "panel";
+    try {
+      if (!tab || ["panel", "calendario", "clientes", "propiedades", "finanzas"].indexOf(tab) === -1) tab = "panel";
+      if (state.staffMode && (tab === "clientes" || tab === "finanzas")) {
+        showToast("Esa sección está oculta en modo Staff.", "warn");
+        tab = "panel";
+      }
+      if (isMobileView() && isTabHiddenOnMobile(tab) && !mobileFullSectionsEnabled()) {
+        tab = "panel";
+      }
+      var prevTab = state.activeTab;
+      state.activeTab = tab;
+      state.quickPayId = null;
+      syncTabUI();
+      if (typeof window.scrollTo === "function") window.scrollTo(0, 0);
+      renderActiveView();
+      animateViewIn(tab, prevTab);
+      updateNavPills();
+    } catch (err) {
+      renderViewError(tab, err);
     }
-    var prevTab = state.activeTab;
-    state.activeTab = tab;
-    state.quickPayId = null;
-    syncTabUI();
-    window.scrollTo(0, 0);
-    renderActiveView();
-    animateViewIn(tab, prevTab);
-    updateNavPills();
   }
 
   function renderActiveView() {
-    if (state.locked) return;
+    if (state.locked) {
+      showLockScreenIfHidden();
+      return;
+    }
+    if (!isPlainObject(state.data)) {
+      /* v1.14: si el estado llegara nulo estando desbloqueado, se repara con
+         estructuras vacías seguras en lugar de romper la vista o las pestañas. */
+      if (!ensureState()) {
+        showLockScreenIfHidden();
+        return;
+      }
+    }
     if (isMobileView() && isTabHiddenOnMobile(state.activeTab) && !mobileFullSectionsEnabled()) {
       state.activeTab = "panel";
       syncTabUI();
     }
-    syncGlobalPropSelect();
     var container = document.getElementById("view-" + state.activeTab);
     if (!container) return;
     try {
+      syncGlobalPropSelect();
       var mobile = isMobileView();
       if (state.activeTab === "panel") setHTML(container, mobile ? buildMobilePanelHTML() : buildPanelHTML());
       else if (state.activeTab === "calendario") setHTML(container, mobile ? buildMobileFechasHTML() : buildCalendarHTML());
@@ -6081,12 +6166,7 @@
       else if (state.activeTab === "propiedades") setHTML(container, buildPropertiesHTML());
       else if (state.activeTab === "finanzas") setHTML(container, buildFinancesHTML());
     } catch (err) {
-      setHTML(container,
-        '<div class="render-error">' +
-          "<h3>No se ha podido mostrar esta sección</h3>" +
-          "<p>" + escapeHTML(err && err.message ? err.message : String(err)) + "</p>" +
-          '<button type="button" class="btn btn-primary" data-action="go-tab" data-tab="panel">Volver a Inicio</button>' +
-        "</div>");
+      renderViewError(state.activeTab, err);
     }
     updateNavPills();
     viewsDirty = false;
@@ -6097,7 +6177,7 @@
     if (includeGeneral) {
       html += '<option value="general"' + (selectedId === "general" ? " selected" : "") + ">General (sin vivienda)</option>";
     }
-    state.data.properties.forEach(function (p) {
+    getData().properties.forEach(function (p) {
       if (p.archived && !includeArchived && p.id !== selectedId) return;
       html += '<option value="' + escapeHTML(p.id) + '"' + (p.id === selectedId ? " selected" : "") + ">" +
         escapeHTML(p.name + (p.archived ? " (Archivada)" : "")) + "</option>";
@@ -6115,7 +6195,7 @@
     var expensesC = 0;
     var custodyC = 0;
 
-    state.data.reservations.forEach(function (r) {
+    getData().reservations.forEach(function (r) {
       if (r.type === "block") return;
       if (propFilter !== "all" && r.propertyId !== propFilter) return;
 
@@ -6129,7 +6209,7 @@
       pendingC += Math.max(0, tC - pC);
     });
 
-    state.data.expenses.forEach(function (e) {
+    getData().expenses.forEach(function (e) {
       if (!dateMatchesPeriod(e.date, periodMode, cursor)) return;
       if (propFilter !== "all") {
         if (e.propertyId === "general") {
@@ -6158,7 +6238,7 @@
     });
     var occupied = 0;
     activeProps.forEach(function (p) {
-      var busy = state.data.reservations.some(function (r) {
+      var busy = getData().reservations.some(function (r) {
         return r.propertyId === p.id && isDateInBooking(today, r);
       });
       if (busy) occupied++;
@@ -6179,7 +6259,7 @@
       var iso = toISODate(ym.y, ym.m, d);
       for (var i = 0; i < activeProps.length; i++) {
         var pid = activeProps[i].id;
-        var hasBooking = state.data.reservations.some(function (r) {
+        var hasBooking = getData().reservations.some(function (r) {
           return r.propertyId === pid && r.type !== "block" && isDateInBooking(iso, r);
         });
         if (hasBooking) busySlots++;
@@ -6271,7 +6351,7 @@
   }
 
   function getClientStats(c) {
-    var stays = state.data.reservations.filter(function (r) {
+    var stays = getData().reservations.filter(function (r) {
       return r.type !== "block" && (r.clientId === c.id || (r.clientName || "").trim().toLowerCase() === (c.name || "").trim().toLowerCase());
     });
     stays.sort(function (a, b) { return b.checkIn.localeCompare(a.checkIn); });
@@ -6455,12 +6535,12 @@
     var end7 = addDaysISO(today, 7);
 
     var pendingCount = 0;
-    state.data.reservations.forEach(function (r) {
+    getData().reservations.forEach(function (r) {
       if (r.type === "block") return;
       if (getPaymentStatus(r) !== "pagado" || r.depositStatus === "pendiente") pendingCount++;
     });
 
-    var upcoming = state.data.reservations.filter(function (r) {
+    var upcoming = getData().reservations.filter(function (r) {
       return r.type !== "block" && r.checkIn >= today && r.checkIn <= end7;
     }).sort(function (a, b) {
       return a.checkIn.localeCompare(b.checkIn) || (a.checkOut || "").localeCompare(b.checkOut || "");
@@ -6482,7 +6562,7 @@
           "</div>";
         }).join("");
 
-    var exits = state.data.reservations.filter(function (r) {
+    var exits = getData().reservations.filter(function (r) {
       return r.type !== "block" && r.checkOut >= today && r.checkOut <= end7;
     }).sort(function (a, b) { return a.checkOut.localeCompare(b.checkOut); }).slice(0, 4);
     var exitsHTML = exits.length === 0
@@ -6490,7 +6570,7 @@
       : exits.map(function (r) {
           var prop = getProperty(r.propertyId);
           var done = isCleaningDone(r.propertyId, r.checkOut);
-          var sameDayIn = state.data.reservations.find(function (other) {
+          var sameDayIn = getData().reservations.find(function (other) {
             return other.id !== r.id && other.type !== "block" && other.propertyId === r.propertyId && other.checkIn === r.checkOut;
           });
           return '<div class="quick-arrival-card quick-exit-card' + (done ? " is-done" : "") + '">' +
@@ -6697,7 +6777,7 @@
 
   function buildMobileClientsHTML() {
     var search = state.clientsSearch.trim().toLowerCase();
-    var filtered = state.data.clients.filter(function (c) {
+    var filtered = getData().clients.filter(function (c) {
       if (!search) return true;
       return (c.name || "").toLowerCase().indexOf(search) !== -1 ||
         (c.phone || "").toLowerCase().indexOf(search) !== -1 ||
@@ -6707,7 +6787,7 @@
     filtered.sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
 
     var cardsHTML = filtered.length === 0
-      ? '<div class="quick-empty">' + (state.data.clients.length === 0
+      ? '<div class="quick-empty">' + (getData().clients.length === 0
           ? "Todavía no hay clientes. Pulsa «Añadir cliente» para apuntar el primero."
           : "No hay clientes que coincidan con la búsqueda.") + "</div>"
       : filtered.map(function (c) {
@@ -6762,7 +6842,7 @@
     var checkOuts = [];
     var pendingCount = 0;
 
-    var filteredRes = state.data.reservations.filter(function (r) {
+    var filteredRes = getData().reservations.filter(function (r) {
       return state.globalPropFilter === "all" || r.propertyId === state.globalPropFilter;
     });
 
@@ -6968,7 +7048,7 @@
   }
 
   function getFilteredReservationsForCalendar() {
-    return state.data.reservations.filter(function (r) {
+    return getData().reservations.filter(function (r) {
       if (state.globalPropFilter !== "all" && r.propertyId !== state.globalPropFilter) return false;
       return reservationMatchesLegend(r, state.calLegendFilter);
     });
@@ -7251,7 +7331,7 @@
     var existing = opts.id ? getReservation(opts.id) : null;
     var activeProps = getActiveProperties();
     var defaultPropId = opts.propertyId ||
-      (state.globalPropFilter !== "all" ? state.globalPropFilter : (activeProps[0] ? activeProps[0].id : (state.data.properties[0] ? state.data.properties[0].id : "")));
+      (state.globalPropFilter !== "all" ? state.globalPropFilter : (activeProps[0] ? activeProps[0].id : (getData().properties[0] ? getData().properties[0].id : "")));
 
     if (!existing && !defaultPropId) {
       if (isMobileView()) {
@@ -7326,7 +7406,7 @@
     var daysInMonth = getDaysInMonth(ym.y, ym.m);
     var totalCells = Math.ceil((offset + daysInMonth) / 7) * 7;
 
-    var occRes = state.data.reservations.filter(function (r) {
+    var occRes = getData().reservations.filter(function (r) {
       return r.propertyId === draft.propertyId && r.id !== draft.id;
     });
 
@@ -7382,7 +7462,7 @@
     var isBlock = d.type === "block";
 
     var clientOpts = '<option value="">Cliente nuevo (escribir abajo)</option>' +
-      state.data.clients.map(function (c) {
+      getData().clients.map(function (c) {
         return '<option value="' + escapeHTML(c.id) + '"' + (d.clientId === c.id ? " selected" : "") + ">" +
           escapeHTML(c.name + (c.phone ? " (" + c.phone + ")" : "")) + "</option>";
       }).join("");
@@ -7553,10 +7633,10 @@
 
   function buildSameDayNoticeHTML(d) {
     if (d.type === "block") return "";
-    var leaving = state.data.reservations.filter(function (r) {
+    var leaving = getData().reservations.filter(function (r) {
       return r.id !== d.id && r.type !== "block" && r.propertyId === d.propertyId && r.checkOut === d.checkIn;
     });
-    var arriving = state.data.reservations.filter(function (r) {
+    var arriving = getData().reservations.filter(function (r) {
       return r.id !== d.id && r.type !== "block" && r.propertyId === d.propertyId && r.checkIn === d.checkOut;
     });
     if (!leaving.length && !arriving.length) return "";
@@ -7586,7 +7666,7 @@
     var pendingAmt = getPendingAmount(d);
 
     var clientOpts = '<option value="">Cliente nuevo (escribir abajo)</option>' +
-      state.data.clients.map(function (c) {
+      getData().clients.map(function (c) {
         return '<option value="' + escapeHTML(c.id) + '"' + (d.clientId === c.id ? " selected" : "") + ">" +
           escapeHTML(c.name + (c.phone ? " (" + c.phone + ")" : "")) + "</option>";
       }).join("");
@@ -7848,10 +7928,10 @@
     if (toCents(record.depositAmount) <= 0) record.depositStatus = "no_aplica";
 
     if (d.id) {
-      var idx = state.data.reservations.findIndex(function (r) { return r.id === d.id; });
-      if (idx !== -1) state.data.reservations[idx] = record;
+      var idx = getData().reservations.findIndex(function (r) { return r.id === d.id; });
+      if (idx !== -1) getData().reservations[idx] = record;
     } else {
-      state.data.reservations.push(record);
+      getData().reservations.push(record);
     }
 
     saveData();
@@ -7865,7 +7945,7 @@
      ======================================================================== */
   function buildClientsHTML() {
     var search = state.clientsSearch.trim().toLowerCase();
-    var filtered = state.data.clients.filter(function (c) {
+    var filtered = getData().clients.filter(function (c) {
       if (state.clientsTag !== "all" && c.tag !== state.clientsTag) return false;
       if (!search) return true;
       return (c.name || "").toLowerCase().indexOf(search) !== -1 ||
@@ -7877,7 +7957,7 @@
     filtered.sort(function (a, b) { return (a.name || "").localeCompare(b.name || ""); });
 
     var cardsHTML = filtered.length === 0
-      ? '<div class="empty-state col-span-full">' + (state.data.clients.length === 0
+      ? '<div class="empty-state col-span-full">' + (getData().clients.length === 0
           ? "Todavía no hay clientes. Pulsa «Añadir cliente» para apuntar el primero."
           : "No hay clientes que coincidan con la búsqueda.") + "</div>"
       : filtered.map(function (c) {
@@ -8052,9 +8132,9 @@
 
   function finalizeClientSave(rec) {
     if (!rec || !rec.id) return;
-    var idx = state.data.clients.findIndex(function (x) { return x.id === rec.id; });
-    if (idx !== -1) state.data.clients[idx] = rec;
-    else state.data.clients.push(rec);
+    var idx = getData().clients.findIndex(function (x) { return x.id === rec.id; });
+    if (idx !== -1) getData().clients[idx] = rec;
+    else getData().clients.push(rec);
     saveData();
     closeModal();
     renderActiveView();
@@ -8087,11 +8167,11 @@
      VISTA: PROPIEDADES + TABLA TODAS LAS RESERVAS
      ======================================================================== */
   function buildPropertiesHTML() {
-    var cardsHTML = state.data.properties.length === 0
+    var cardsHTML = getData().properties.length === 0
       ? '<div class="empty-state col-span-full">Aún no tienes viviendas. Añade tu primera casa, piso, local o garaje.</div>'
-      : state.data.properties.map(function (p) {
-          var pRes = state.data.reservations.filter(function (r) { return r.propertyId === p.id && r.type !== "block"; });
-          var pExp = state.data.expenses.filter(function (e) { return e.propertyId === p.id; });
+      : getData().properties.map(function (p) {
+          var pRes = getData().reservations.filter(function (r) { return r.propertyId === p.id && r.type !== "block"; });
+          var pExp = getData().expenses.filter(function (e) { return e.propertyId === p.id; });
           var incomeC = pRes.reduce(function (a, r) { return a + toCents(r.paidAmount); }, 0);
           var expC = pExp.reduce(function (a, e) { return a + toCents(e.amount); }, 0);
           var netC = incomeC - expC;
@@ -8142,7 +8222,7 @@
         }).join("");
 
     var tSearch = state.resTableSearch.trim().toLowerCase();
-    var allRes = state.data.reservations.filter(function (r) {
+    var allRes = getData().reservations.filter(function (r) {
       if (state.resTableProp !== "all" && r.propertyId !== state.resTableProp) return false;
       if (state.resTablePay !== "all" && getPaymentStatus(r) !== state.resTablePay) return false;
       if (state.resTableDep !== "all" && r.depositStatus !== state.resTableDep) return false;
@@ -8236,7 +8316,7 @@
       return;
     }
     var existing = propId ? getProperty(propId) : null;
-    var defaultColor = existing ? existing.color : PROP_COLORS[state.data.properties.length % PROP_COLORS.length];
+    var defaultColor = existing ? existing.color : PROP_COLORS[getData().properties.length % PROP_COLORS.length];
 
     openModal({
       title: existing ? "Editar vivienda" : "Añadir vivienda",
@@ -8289,8 +8369,8 @@
   function openDeletePropertyModal(propId) {
     var p = getProperty(propId);
     if (!p) return;
-    var resCount = state.data.reservations.filter(function (r) { return r.propertyId === p.id; }).length;
-    var expCount = state.data.expenses.filter(function (e) { return e.propertyId === p.id; }).length;
+    var resCount = getData().reservations.filter(function (r) { return r.propertyId === p.id; }).length;
+    var expCount = getData().expenses.filter(function (e) { return e.propertyId === p.id; }).length;
 
     if (resCount === 0 && expCount === 0) {
       openConfirmModal(
@@ -8300,7 +8380,7 @@
         "btn-danger",
         function () {
           var removedProp = getProperty(p.id);
-          state.data.properties = state.data.properties.filter(function (x) { return x.id !== p.id; });
+          getData().properties = getData().properties.filter(function (x) { return x.id !== p.id; });
           saveData();
           closeModal();
           renderActiveView();
@@ -8308,7 +8388,7 @@
             label: "Deshacer",
             onClick: function () {
               if (removedProp && !getProperty(removedProp.id)) {
-                state.data.properties.push(removedProp);
+                getData().properties.push(removedProp);
                 saveData();
                 renderActiveView();
                 showToast("Vivienda recuperada.", "ok");
@@ -8341,7 +8421,7 @@
      VISTA: FINANZAS
      ======================================================================== */
   function getPendingReservations(propFilter) {
-    return state.data.reservations.filter(function (r) {
+    return getData().reservations.filter(function (r) {
       if (r.type === "block") return false;
       if (propFilter !== "all" && r.propertyId !== propFilter) return false;
       return toCents(getPendingAmount(r)) > 0;
@@ -8351,7 +8431,7 @@
   }
 
   function getDepositReservations(propFilter) {
-    return state.data.reservations.filter(function (r) {
+    return getData().reservations.filter(function (r) {
       if (r.type === "block") return false;
       if (propFilter !== "all" && r.propertyId !== propFilter) return false;
       if (toCents(r.depositAmount) <= 0) return false;
@@ -8424,7 +8504,7 @@
 
     var showPeriod = subtab === "resumen" || subtab === "gastos";
 
-    var filteredExp = state.data.expenses.filter(function (e) {
+    var filteredExp = getData().expenses.filter(function (e) {
       if (!dateMatchesPeriod(e.date, state.finPeriodMode, state.finCursor)) return false;
       if (state.finPropFilter !== "all") {
         if (e.propertyId === "general") {
@@ -9138,12 +9218,12 @@
 
   function buildSavedSummaryHTML() {
     return '<div class="entity-stats cols-4 settings-stats">' +
-      '<div class="stat-mini"><span class="stat-mini-k">Viviendas</span><span class="stat-mini-v">' + state.data.properties.length + "</span></div>" +
-      '<div class="stat-mini"><span class="stat-mini-k">Clientes</span><span class="stat-mini-v">' + state.data.clients.length + "</span></div>" +
-      '<div class="stat-mini"><span class="stat-mini-k">Reservas</span><span class="stat-mini-v">' + state.data.reservations.length + "</span></div>" +
-      '<div class="stat-mini"><span class="stat-mini-k">Gastos</span><span class="stat-mini-v">' + state.data.expenses.length + "</span></div>" +
+      '<div class="stat-mini"><span class="stat-mini-k">Viviendas</span><span class="stat-mini-v">' + getData().properties.length + "</span></div>" +
+      '<div class="stat-mini"><span class="stat-mini-k">Clientes</span><span class="stat-mini-v">' + getData().clients.length + "</span></div>" +
+      '<div class="stat-mini"><span class="stat-mini-k">Reservas</span><span class="stat-mini-v">' + getData().reservations.length + "</span></div>" +
+      '<div class="stat-mini"><span class="stat-mini-k">Gastos</span><span class="stat-mini-v">' + getData().expenses.length + "</span></div>" +
     "</div>" +
-    (state.data.sampleFlag
+    (getData().sampleFlag
       ? '<div class="alert-box alert-neutral mt-sm">' + icon("info", 16) + "<span>Estás viendo datos de ejemplo. Puedes quitarlos cuando empieces a apuntar los tuyos.</span></div>"
       : "");
   }
@@ -9749,7 +9829,10 @@
   /* ========================================================================
      Delegación central de eventos (cero inline onclick/onchange)
      ======================================================================== */
+  var earlyNavEvents = typeof WeakSet === "function" ? new WeakSet() : null;
+
   document.addEventListener("click", function (ev) {
+    if (earlyNavEvents && ev && earlyNavEvents.has(ev)) return;
     var target = ev.target.closest("[data-action]");
     if (!target) return;
     var action = target.getAttribute("data-action");
@@ -9773,9 +9856,11 @@
     }
 
     if (action === "go-tab") {
-      switchTab(target.getAttribute("data-tab"));
+      try { switchTab(target.getAttribute("data-tab")); }
+      catch (err) { renderViewError(target.getAttribute("data-tab"), err); if (typeof reportFatal === "function") reportFatal(err, ""); }
     } else if (action === "open-settings") {
-      openSettingsModal();
+      try { openSettingsModal(); }
+      catch (err) { if (typeof reportFatal === "function") reportFatal(err, ""); }
     } else if (action === "lock-now") {
       lockApp(false);
     } else if (action === "protection-activate-start") {
@@ -10036,7 +10121,7 @@
         "btn-danger",
         function () {
           var removedRes = null;
-          state.data.reservations = state.data.reservations.filter(function (r) {
+          getData().reservations = getData().reservations.filter(function (r) {
             if (r.id === delId) { removedRes = r; return false; }
             return true;
           });
@@ -10048,7 +10133,7 @@
             label: "Deshacer",
             onClick: function () {
               if (removedRes && !getReservation(removedRes.id)) {
-                state.data.reservations.push(removedRes);
+                getData().reservations.push(removedRes);
                 saveData();
                 renderActiveView();
                 showToast("Reserva recuperada.", "ok");
@@ -10139,7 +10224,7 @@
         "btn-danger",
         function () {
           var removedClient = null;
-          state.data.clients = state.data.clients.filter(function (x) {
+          getData().clients = getData().clients.filter(function (x) {
             if (x.id === delCid) { removedClient = x; return false; }
             return true;
           });
@@ -10151,7 +10236,7 @@
             label: "Deshacer",
             onClick: function () {
               if (removedClient && !getClient(removedClient.id)) {
-                state.data.clients.push(removedClient);
+                getData().clients.push(removedClient);
                 saveData();
                 renderActiveView();
                 showToast("Cliente recuperado.", "ok");
@@ -10211,12 +10296,12 @@
     } else if (action === "force-delete-prop") {
       var fpid = target.getAttribute("data-id");
       var backupProp = getProperty(fpid);
-      var backupRes = state.data.reservations.filter(function (r) { return r.propertyId === fpid; });
-      var backupExp = state.data.expenses.filter(function (e) { return e.propertyId === fpid; });
+      var backupRes = getData().reservations.filter(function (r) { return r.propertyId === fpid; });
+      var backupExp = getData().expenses.filter(function (e) { return e.propertyId === fpid; });
       var prevGlobalFilter = state.globalPropFilter;
-      state.data.properties = state.data.properties.filter(function (p) { return p.id !== fpid; });
-      state.data.reservations = state.data.reservations.filter(function (r) { return r.propertyId !== fpid; });
-      state.data.expenses = state.data.expenses.filter(function (e) { return e.propertyId !== fpid; });
+      getData().properties = getData().properties.filter(function (p) { return p.id !== fpid; });
+      getData().reservations = getData().reservations.filter(function (r) { return r.propertyId !== fpid; });
+      getData().expenses = getData().expenses.filter(function (e) { return e.propertyId !== fpid; });
       if (state.globalPropFilter === fpid) state.globalPropFilter = "all";
       saveData();
       closeModal();
@@ -10226,12 +10311,12 @@
         label: "Deshacer",
         onClick: function () {
           if (!backupProp || getProperty(backupProp.id)) return;
-          state.data.properties.push(backupProp);
+          getData().properties.push(backupProp);
           backupRes.forEach(function (r) {
-            if (!getReservation(r.id)) state.data.reservations.push(r);
+            if (!getReservation(r.id)) getData().reservations.push(r);
           });
           backupExp.forEach(function (e) {
-            if (!getExpense(e.id)) state.data.expenses.push(e);
+            if (!getExpense(e.id)) getData().expenses.push(e);
           });
           if (prevGlobalFilter !== "all" && getProperty(prevGlobalFilter)) state.globalPropFilter = prevGlobalFilter;
           saveData();
@@ -10277,7 +10362,7 @@
         "btn-danger",
         function () {
           var removedExp = null;
-          state.data.expenses = state.data.expenses.filter(function (e) {
+          getData().expenses = getData().expenses.filter(function (e) {
             if (e.id === delEid) { removedExp = e; return false; }
             return true;
           });
@@ -10290,7 +10375,7 @@
             label: "Deshacer",
             onClick: function () {
               if (removedExp && !getExpense(removedExp.id)) {
-                state.data.expenses.push(removedExp);
+                getData().expenses.push(removedExp);
                 saveData();
                 renderActiveView();
                 showToast("Gasto recuperado.", "ok");
@@ -11249,7 +11334,7 @@
         depositStatus: "no_aplica",
         notes: cleanText(qbReason + (qbDetail ? " · " + qbDetail : ""), SECURITY_LIMITS.stringLong).trim()
       };
-      state.data.reservations.push(qbRecord);
+      getData().reservations.push(qbRecord);
       saveData();
       closeModal();
       renderActiveView();
@@ -11303,10 +11388,10 @@
         archived: existingP ? Boolean(existingP.archived) : false
       };
       if (pid) {
-        var pIdx = state.data.properties.findIndex(function (x) { return x.id === pid; });
-        if (pIdx !== -1) state.data.properties[pIdx] = recP;
+        var pIdx = getData().properties.findIndex(function (x) { return x.id === pid; });
+        if (pIdx !== -1) getData().properties[pIdx] = recP;
       } else {
-        state.data.properties.push(recP);
+        getData().properties.push(recP);
       }
       saveData();
       closeModal();
@@ -11331,10 +11416,10 @@
         method: safeChoice(cleanText(fd.get("method"), 40), PAYMENT_METHODS, "Transferencia")
       };
       if (eid) {
-        var eIdx = state.data.expenses.findIndex(function (x) { return x.id === eid; });
-        if (eIdx !== -1) state.data.expenses[eIdx] = recE;
+        var eIdx = getData().expenses.findIndex(function (x) { return x.id === eid; });
+        if (eIdx !== -1) getData().expenses[eIdx] = recE;
       } else {
-        state.data.expenses.push(recE);
+        getData().expenses.push(recE);
       }
       state.finEditingExpenseId = null;
       saveData();
@@ -11450,102 +11535,248 @@
     return true;
   }
 
-  function bootApp() {
-    if (enforceFrameProtection()) return;
-    initHTMLPolicy();
-    initLockChannel();
-    restoreUnlockGuard();
-    initTopbarSentinel();
-    setupAccordionAnimations();
-    initGlobalTooltip();
-    updateNavPills();
-    observeNavPills();
-    if (window.matchMedia) {
-      var schemeQuery = window.matchMedia("(prefers-color-scheme: light)");
-      if (schemeQuery && schemeQuery.addEventListener) {
-        schemeQuery.addEventListener("change", function () {
-          if (state.settings && state.settings.followSystemTheme) {
-            applySystemThemePreference();
-            if (state.settingsOpen) renderSettingsKeepingScroll();
-          }
+  var bootLockIntent = false;
+
+  function clearBootFallback() {
+    try {
+      var single = document.getElementById("boot-fallback");
+      if (single) {
+        if (single.parentNode && typeof single.parentNode.removeChild === "function") single.parentNode.removeChild(single);
+        else single.hidden = true;
+      }
+      if (typeof document.querySelectorAll === "function") {
+        Array.prototype.forEach.call(document.querySelectorAll(".boot-fallback"), function (node) {
+          if (!node) return;
+          if (node.parentNode && typeof node.parentNode.removeChild === "function") node.parentNode.removeChild(node);
+          else node.hidden = true;
         });
       }
-    }
-    initDriveLayer();
-    requestPersistStorage();
-    var info = detectStoredEncryption();
-    if (info.account) {
-      showLockScreen("");
-      prepareAccountLockScreen(info);
-      tryRestoreAccountSession(info);
+    } catch (e) {}
+  }
+
+  function reportFatal(err, fallbackLoc) {
+    var msg = err && err.message ? err.message : (typeof err === "string" ? err : "Error inesperado");
+    var loc = "";
+    if (err && err.stack) loc = locationFromStack(err.stack);
+    if (!loc && fallbackLoc) loc = fallbackLoc;
+    showFatalBanner(msg, loc);
+  }
+
+  function recoverBootFailure(err) {
+    reportFatal(err, "");
+    try {
+      if (!state.data) {
+        state.data = createEmptyData();
+        state.dataBlocked = true;
+        state.storageBlocked = true;
+      }
+      if (!state.settings) state.settings = createDefaultSettings();
+      var lockEl = document.getElementById("lock-screen");
+      if (state.locked && lockEl && !lockEl.hidden) {
+        updateLockIndicator();
+        return;
+      }
+      bootLockIntent = false;
+      state.locked = false;
+      applySystemThemePreference();
+      applySettingsToDOM();
+      hideLockScreen();
+      switchTab("panel");
+      renderViewError("panel", err);
       updateLockIndicator();
-      return;
-    }
-    if (!info.enabled && shouldOfferDriveEntry()) {
-      var driveBoot = driveModule();
-      var driveMeta = driveBoot ? driveBoot.readMeta() : {};
-      var hasLocalCopy = Boolean(safeGetItem(STORAGE_DATA_KEY) || safeGetItem(STORAGE_SETTINGS_KEY));
-      if (driveMeta.driveLinked && driveMeta.remember && hasLocalCopy) {
+    } catch (e) {}
+  }
+
+  function bootApp() {
+    bootLockIntent = false;
+    try {
+      if (enforceFrameProtection()) return;
+      initHTMLPolicy();
+      initLockChannel();
+      restoreUnlockGuard();
+      initTopbarSentinel();
+      setupAccordionAnimations();
+      initGlobalTooltip();
+      updateNavPills();
+      observeNavPills();
+      if (window.matchMedia) {
+        var schemeQuery = window.matchMedia("(prefers-color-scheme: light)");
+        if (schemeQuery && schemeQuery.addEventListener) {
+          schemeQuery.addEventListener("change", function () {
+            if (state.settings && state.settings.followSystemTheme) {
+              applySystemThemePreference();
+              if (state.settingsOpen) renderSettingsKeepingScroll();
+            }
+          });
+        }
+      }
+      initDriveLayer();
+      requestPersistStorage();
+      var info = detectStoredEncryption();
+      if (info.account) {
+        bootLockIntent = true;
+        showLockScreen("");
+        prepareAccountLockScreen(info);
+        tryRestoreAccountSession(info);
+        updateLockIndicator();
+        return;
+      }
+      if (!info.enabled && shouldOfferDriveEntry()) {
+        var driveBoot = driveModule();
+        var driveMeta = driveBoot ? driveBoot.readMeta() : {};
+        var hasLocalCopy = Boolean(safeGetItem(STORAGE_DATA_KEY) || safeGetItem(STORAGE_SETTINGS_KEY));
+        if (driveMeta.driveLinked && driveMeta.remember && hasLocalCopy) {
+          hideLockScreen();
+          loadAll();
+          syncPanicFlag();
+          applySystemThemePreference();
+          applySettingsToDOM();
+          switchTab("panel");
+          appReadyForSync = true;
+          bootLockIntent = false;
+          driveBoot.trySilentRenew().then(function (token) {
+            if (token) driveBoot.scheduleSync(600);
+            else updateDriveIndicator("reconnect");
+          });
+          updateLockIndicator();
+          return;
+        }
+        bootLockIntent = true;
+        showLockScreen("");
+        setLockAccountMode("connect");
+        if (driveMeta.driveLinked && driveMeta.remember) resumeDriveEntry();
+        updateLockIndicator();
+        return;
+      }
+      if (info.enabled) {
+        bootLockIntent = true;
+        var lockMsg = "";
+        if (info.corrupt) lockMsg = "No se pueden leer los datos cifrados. No se ha borrado nada.";
+        else if (!cryptoAvailable()) lockMsg = "Este navegador no puede descifrar aquí. Abre la app en local o por HTTPS.";
+        showLockScreen(lockMsg);
+        setLockAccountMode("local");
+        if (info.corrupt || !cryptoAvailable()) {
+          var unlockBtn = document.getElementById("unlock-submit");
+          if (unlockBtn) unlockBtn.disabled = true;
+        }
+      } else {
         hideLockScreen();
         loadAll();
         syncPanicFlag();
         applySystemThemePreference();
         applySettingsToDOM();
         switchTab("panel");
-        appReadyForSync = true;
-        driveBoot.trySilentRenew().then(function (token) {
-          if (token) driveBoot.scheduleSync(600);
-          else updateDriveIndicator("reconnect");
-        });
-        updateLockIndicator();
-        return;
       }
-      showLockScreen("");
-      setLockAccountMode("connect");
-      if (driveMeta.driveLinked && driveMeta.remember) resumeDriveEntry();
+      appReadyForSync = true;
+      bootLockIntent = false;
       updateLockIndicator();
-      return;
-    }
-    if (info.enabled) {
-      var lockMsg = "";
-      if (info.corrupt) lockMsg = "No se pueden leer los datos cifrados. No se ha borrado nada.";
-      else if (!cryptoAvailable()) lockMsg = "Este navegador no puede descifrar aquí. Abre la app en local o por HTTPS.";
-      showLockScreen(lockMsg);
-      setLockAccountMode("local");
-      if (info.corrupt || !cryptoAvailable()) {
-        var unlockBtn = document.getElementById("unlock-submit");
-        if (unlockBtn) unlockBtn.disabled = true;
+    } catch (err) {
+      if (state.locked && bootLockIntent) {
+        reportFatal(err, "");
+        try { updateLockIndicator(); } catch (e) {}
+      } else {
+        recoverBootFailure(err);
       }
-    } else {
-      hideLockScreen();
-      loadAll();
-      syncPanicFlag();
-      applySystemThemePreference();
-      applySettingsToDOM();
-      switchTab("panel");
+    } finally {
+      clearBootFallback();
     }
-    appReadyForSync = true;
-    updateLockIndicator();
   }
 
-  function showFatalBanner(message) {
+  function sanitizeErrorFile(file) {
+    var s = String(file || "");
+    if (!s) return "";
+    s = s.split("#")[0].split("?")[0];
+    var parts = s.split(/[\\/]/);
+    var base = parts[parts.length - 1] || "";
+    base = base.replace(/[^A-Za-z0-9_.-]/g, "");
+    return base.slice(0, 60);
+  }
+
+  function formatErrorLocation(file, line, col) {
+    var base = sanitizeErrorFile(file);
+    if (!base) return "";
+    var ln = parseInt(line, 10);
+    var cl = parseInt(col, 10);
+    if (isFinite(ln) && ln > 0) return base + ":" + ln + (isFinite(cl) && cl > 0 ? ":" + cl : "");
+    return base;
+  }
+
+  function locationFromStack(stack) {
+    var s = String(stack || "");
+    var m = s.match(/([A-Za-z0-9_.-]+\.js):(\d+):(\d+)/);
+    if (!m) return "";
+    return formatErrorLocation(m[1], m[2], m[3]);
+  }
+
+  function cleanFatalMessage(message) {
+    var s = String(message || "Error inesperado");
+    s = s.replace(/[\r\n\t]+/g, " ");
+    s = s.replace(/https?:\/\/[^\s)]+/gi, "[url]");
+    s = s.replace(/\bBearer\s+[A-Za-z0-9._~+\/-]+=*/gi, "Bearer [redacted]");
+    s = s.replace(/([?&](?:access_token|id_token|refresh_token|token|code|key|secret|password)=)[^&\s)]+/gi, "$1…");
+    s = s.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[email]");
+    s = s.replace(/\b[A-Za-z0-9_~+\/-]{40,}={0,2}\b/g, "…");
+    return s.slice(0, 260);
+  }
+
+  function showFatalBanner(message, loc) {
     var banner = document.getElementById("fatal-banner");
     if (!banner) return;
-    banner.textContent = "RentOS: " + String(message || "error inesperado").slice(0, 240);
+    var safeLoc = String(loc || "").replace(/[^A-Za-z0-9_.:-]/g, "").slice(0, 80);
+    banner.textContent = "RentOS: " + cleanFatalMessage(message) + (safeLoc ? " (" + safeLoc + ")" : "");
     banner.hidden = false;
   }
 
   window.addEventListener("error", function (ev) {
     if (!ev) return;
+    if (!ev.message && !ev.error) return;
     if (ev.message === "Script error.") return;
-    if (ev.filename && String(ev.filename).indexOf("accounts.google.com") !== -1) return;
-    showFatalBanner(ev.message || "Error inesperado");
+    var file = ev.filename ? String(ev.filename) : "";
+    if (file.indexOf("accounts.google.com") !== -1) return;
+    var loc = formatErrorLocation(file, ev.lineno, ev.colno);
+    if (!loc && ev.error && ev.error.stack) loc = locationFromStack(ev.error.stack);
+    var msg = ev.message || (ev.error && ev.error.message) || "Error inesperado";
+    showFatalBanner(msg, loc);
   });
   window.addEventListener("unhandledrejection", function (ev) {
     var reason = ev ? ev.reason : null;
-    showFatalBanner(reason && reason.message ? reason.message : "Promesa rechazada");
+    var msg = reason && reason.message ? reason.message : (typeof reason === "string" ? reason : "Promesa rechazada");
+    var loc = reason && reason.stack ? locationFromStack(reason.stack) : "";
+    showFatalBanner(msg, loc);
   });
 
+  function handleNavTabActivation(tab) {
+    try {
+      switchTab(tab);
+    } catch (err) {
+      renderViewError(tab, err);
+      try { reportFatal(err, ""); } catch (e) {}
+    }
+  }
+
+  function bindEarlyNavTabs() {
+    function bindGroup(list) {
+      Array.prototype.forEach.call(list || [], function (btn) {
+        if (!btn || btn.__rentosNavBound) return;
+        btn.__rentosNavBound = true;
+        btn.addEventListener("click", function (ev) {
+          if (ev) {
+            if (earlyNavEvents) {
+              try { earlyNavEvents.add(ev); } catch (e) {}
+            }
+            if (typeof ev.preventDefault === "function") ev.preventDefault();
+          }
+          handleNavTabActivation(btn.getAttribute("data-tab"));
+        });
+      });
+    }
+    try {
+      bindGroup(document.querySelectorAll(".bottom-tab[data-tab]"));
+      bindGroup(document.querySelectorAll(".nav-tab[data-tab]"));
+    } catch (e) {}
+  }
+
+  bindEarlyNavTabs();
   bootApp();
 
   if ("serviceWorker" in navigator && window.location.protocol !== "file:") {

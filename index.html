@@ -11,7 +11,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="description" content="RentOS: gestiona tus alquileres, reservas, clientes y cuentas de forma sencilla.">
-  <title>RentOS — v1.13 · Alquileres sin líos</title>
+  <title>RentOS — v1.14 · Alquileres sin líos</title>
   <link rel="icon" type="image/png" sizes="64x64" href="imagenes/favicon.png">
   <link rel="apple-touch-icon" sizes="180x180" href="imagenes/apple-touch-icon.png">
   <link rel="manifest" href="manifest.json">
@@ -35,7 +35,7 @@
             <span class="brand-logo">RentOS</span>
             <span class="brand-tagline">Alquileres sin líos</span>
           </span>
-          <span class="brand-version">v1.13</span>
+          <span class="brand-version">v1.14</span>
         </button>
         <button type="button" id="lock-indicator" class="btn btn-settings lock-indicator" data-action="lock-now" title="Bloquear ahora" aria-label="Bloquear ahora" hidden>
           <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -112,7 +112,7 @@
     </header>
 
     <main id="main-content" class="main-content">
-      <section id="view-panel" class="view-section is-active" aria-label="Inicio"><div class="boot-fallback">Cargando RentOS…</div></section>
+      <section id="view-panel" class="view-section is-active" aria-label="Inicio"><div id="boot-fallback" class="boot-fallback" aria-live="polite">Cargando RentOS…</div></section>
       <section id="view-calendario" class="view-section" aria-label="Agenda de reservas"></section>
       <section id="view-clientes" class="view-section" aria-label="Clientes guardados"></section>
       <section id="view-propiedades" class="view-section" aria-label="Viviendas y reservas"></section>

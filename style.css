@@ -1,5 +1,5 @@
 /* ==========================================================================
-   RentOS v1.13 — Sistema de diseño técnico oscuro + Modo Rápido móvil
+   RentOS v1.14 — Sistema de diseño técnico oscuro + Modo Rápido móvil
    ========================================================================== */
 
 :root {
@@ -7045,7 +7045,7 @@ html[data-color-scheme="light"] select option { background: #FFFFFF; color: #111
 }
 
 /* ==========================================================================
-   RentOS v1.13 — Diagnóstico visible y arranque a prueba de pantalla en blanco
+   RentOS v1.14 — Diagnóstico visible y arranque a prueba de pantalla en blanco
    ========================================================================== */
 .fatal-banner {
   position: fixed;
@@ -7053,6 +7053,7 @@ html[data-color-scheme="light"] select option { background: #FFFFFF; color: #111
   left: 0;
   right: 0;
   z-index: 6000;
+  pointer-events: none;
   padding: 10px 14px;
   background: #2A1113;
   color: #F4DDE0;
@@ -7071,6 +7072,7 @@ html[data-color-scheme="light"] .fatal-banner {
   text-align: center;
   color: var(--muted);
   font-size: 0.9rem;
+  pointer-events: none;
 }
 .noscript-msg {
   position: fixed;
