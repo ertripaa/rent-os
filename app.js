@@ -1,12 +1,12 @@
 /* ==========================================================================
-   RentOS v1.12 — Lógica principal (JavaScript Vanilla clásico)
+   RentOS v1.13 — Lógica principal (JavaScript Vanilla clásico)
    Un solo archivo para escritorio (completo) y móvil (Modo Rápido).
    Persistencia 100% local en localStorage, sin módulos ni dependencias.
    ========================================================================== */
 (function () {
   "use strict";
 
-  var APP_VERSION = "v1.12";
+  var APP_VERSION = "v1.13";
   var THEME_SCHEMA_VERSION = 2;
   var STORAGE_DATA_KEY = "rentos_v05_data"; // Conserva intactos todos los datos existentes
   var STORAGE_SETTINGS_KEY = "rentos_v05_settings";
@@ -1979,7 +1979,7 @@
     var lines = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
-      "PRODID:-//RentOS//v1.12//ES",
+      "PRODID:-//RentOS//v1.13//ES",
       "CALSCALE:GREGORIAN",
       "METHOD:PUBLISH",
       "X-WR-CALNAME:" + icsEscapeLine("RentOS · " + prop.name)
@@ -3280,7 +3280,7 @@
     var item = map[status] || map.local;
     label.textContent = item[0];
     btn.className = "btn btn-settings drive-indicator " + item[1];
-    btn.setAttribute("title", status === "reconnect" ? "Pulsa para reconectar Google Drive" : "Estado de Drive: " + item[0]);
+    btn.setAttribute("title", status === "reconnect" ? "Sesión de Drive expirada · Pulsa para renovar" : "Estado de Drive: " + item[0]);
   }
 
   function shouldOfferDriveEntry() {
@@ -3364,6 +3364,10 @@
     }
     var driveActions = document.getElementById("account-drive-actions");
     if (driveActions) driveActions.hidden = !isConnect;
+    var driveBtn = document.getElementById("account-drive-btn");
+    if (driveBtn && isConnect) {
+      driveBtn.textContent = (driveModule() && driveModule().isLinked()) ? "Reconectar Google Drive" : "Conectar con Google Drive";
+    }
     var switchBtn = document.getElementById("account-switch-action");
     if (switchBtn) {
       var canSwitch = isConnect
@@ -3494,6 +3498,7 @@
     resetAutoLock();
     var drive = driveModule();
     if (!drive) return Promise.resolve();
+    drive.writeMeta({ remember: Boolean(remember) });
     if (!remember) return drive.sessionClear();
     return drive.sessionSave(accountKey, {
       user: accountUser,
@@ -3610,7 +3615,7 @@
           '<button type="button" class="btn btn-sm btn-ghost" data-action="drive-unlink">Desvincular Drive</button>' : "") +
       "</div>" +
       (accountKey
-        ? '<label class="check-row settings-check"><input type="checkbox" data-change="account-remember"' + (accountRemember ? " checked" : "") + "><span>Mantener sesión iniciada en este navegador</span></label>" +
+        ? '<label class="check-row settings-check"><input type="checkbox" data-change="account-remember"' + ((accountRemember || (drive && drive.readMeta().remember)) ? " checked" : "") + "><span>Mantener sesión iniciada en este navegador</span></label>" +
           '<div class="toolbar">' +
             '<button type="button" class="btn btn-sm btn-secondary" data-action="account-change">Cambiar contraseña / usuario</button>' +
             '<button type="button" class="btn btn-sm btn-ghost btn-ghost-danger" data-action="account-logout">Cerrar sesión en este navegador</button>' +
@@ -3620,6 +3625,39 @@
         ? '<p class="field-hint">Falta configurar <code>CLIENT_ID</code> en <code>drive.js</code>. La app sigue funcionando en local.</p>'
         : (!available ? '<p class="field-hint">Drive necesita HTTPS (o localhost) y Web Crypto. En <code>file://</code> se usa solo el modo local.</p>' : "")) +
     "</div>";
+  }
+
+  function resumeDriveEntry() {
+    var drive = driveModule();
+    if (!drive) return;
+    accountNoticeText = "Sesión de Drive recordada. Reconectando…";
+    setLockAccountMode("connect");
+    drive.trySilentRenew().then(function (token) {
+      if (!token) {
+        accountNoticeText = "Sesión de Drive expirada. Pulsa Reconectar.";
+        setLockAccountMode("connect");
+        updateDriveIndicator("reconnect");
+        return null;
+      }
+      updateDriveIndicator("ok");
+      return drive.findFile().then(function (file) {
+        if (!file) {
+          accountNoticeText = "No hay datos en Drive: crea tu cuenta y subiremos los de este navegador.";
+          setLockAccountMode("create");
+          return null;
+        }
+        return drive.downloadFile(file.id).then(function (text) {
+          var parsed = drive.parseVaultFile(text);
+          pendingDriveVault = { vault: parsed.vault, updatedAt: parsed.updatedAt, fileId: file.id };
+          accountNoticeText = "Inicia sesión para descifrar la copia de Drive.";
+          setLockAccountMode("unlock");
+        });
+      });
+    }).catch(function () {
+      accountNoticeText = "No se pudo comprobar Drive. Pulsa Reconectar.";
+      setLockAccountMode("connect");
+      updateDriveIndicator("reconnect");
+    });
   }
 
   function handleDriveStatusClick() {
@@ -10677,6 +10715,7 @@
 
     if (ch === "account-remember") {
       var rememberDrive = driveModule();
+      if (rememberDrive) rememberDrive.saveRemember(Boolean(target.checked));
       if (target.checked && accountKey && rememberDrive) {
         accountRemember = true;
         accountPersistent = true;
@@ -11443,8 +11482,27 @@
       return;
     }
     if (!info.enabled && shouldOfferDriveEntry()) {
+      var driveBoot = driveModule();
+      var driveMeta = driveBoot ? driveBoot.readMeta() : {};
+      var hasLocalCopy = Boolean(safeGetItem(STORAGE_DATA_KEY) || safeGetItem(STORAGE_SETTINGS_KEY));
+      if (driveMeta.driveLinked && driveMeta.remember && hasLocalCopy) {
+        hideLockScreen();
+        loadAll();
+        syncPanicFlag();
+        applySystemThemePreference();
+        applySettingsToDOM();
+        switchTab("panel");
+        appReadyForSync = true;
+        driveBoot.trySilentRenew().then(function (token) {
+          if (token) driveBoot.scheduleSync(600);
+          else updateDriveIndicator("reconnect");
+        });
+        updateLockIndicator();
+        return;
+      }
       showLockScreen("");
       setLockAccountMode("connect");
+      if (driveMeta.driveLinked && driveMeta.remember) resumeDriveEntry();
       updateLockIndicator();
       return;
     }
@@ -11469,6 +11527,24 @@
     appReadyForSync = true;
     updateLockIndicator();
   }
+
+  function showFatalBanner(message) {
+    var banner = document.getElementById("fatal-banner");
+    if (!banner) return;
+    banner.textContent = "RentOS: " + String(message || "error inesperado").slice(0, 240);
+    banner.hidden = false;
+  }
+
+  window.addEventListener("error", function (ev) {
+    if (!ev) return;
+    if (ev.message === "Script error.") return;
+    if (ev.filename && String(ev.filename).indexOf("accounts.google.com") !== -1) return;
+    showFatalBanner(ev.message || "Error inesperado");
+  });
+  window.addEventListener("unhandledrejection", function (ev) {
+    var reason = ev ? ev.reason : null;
+    showFatalBanner(reason && reason.message ? reason.message : "Promesa rechazada");
+  });
 
   bootApp();
 

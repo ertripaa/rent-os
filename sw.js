@@ -1,7 +1,7 @@
 /* RentOS Service Worker
    Versiona la caché de la app. Google (accounts.google.com / googleapis.com)
    NUNCA se cachea ni se intercepta. */
-const CACHE_NAME = "rentos-v1.12";
+const CACHE_NAME = "rentos-v1.13";
 const PRECACHE = [
   "./",
   "index.html",

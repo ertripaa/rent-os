@@ -174,7 +174,10 @@
       driveLinked: Boolean(meta.driveLinked),
       lastSyncAt: Math.max(0, parseInt(meta.lastSyncAt, 10) || 0),
       pendingSync: Boolean(meta.pendingSync),
-      driveEmail: typeof meta.driveEmail === "string" ? meta.driveEmail.slice(0, 120) : ""
+      remember: Boolean(meta.remember),
+      driveEmail: typeof meta.driveEmail === "string" ? meta.driveEmail.slice(0, 120) : "",
+      skipDriveEntry: Boolean(meta.skipDriveEntry),
+      localUpdatedAt: Math.max(0, parseInt(meta.localUpdatedAt, 10) || 0)
     };
   }
   function writeMeta(patch) {
@@ -335,7 +338,7 @@
       return new Promise(function (resolve, reject) {
         tokenPending = { resolve: resolve, reject: reject };
         try {
-          tokenClient.requestAccessToken({ prompt: interactive ? "consent" : "" });
+          tokenClient.requestAccessToken({ prompt: "", hint: readMeta().driveEmail || "" });
         } catch (e) {
           tokenPending = null;
           reject(e);
@@ -355,12 +358,28 @@
     });
   }
 
+  function dropToken() {
+    accessToken = null;
+    tokenExpiresAt = 0;
+  }
+
   function clearToken() {
     if (accessToken && window.google && window.google.accounts && window.google.accounts.oauth2) {
       try { window.google.accounts.oauth2.revoke(accessToken, function () {}); } catch (e) {}
     }
-    accessToken = null;
-    tokenExpiresAt = 0;
+    dropToken();
+  }
+
+  let silentPromise = null;
+  function trySilentRenew() {
+    if (tokenIsFresh()) return Promise.resolve(accessToken);
+    if (silentPromise) return silentPromise;
+    if (!isLinked() || !readMeta().remember) return Promise.resolve(null);
+    /* Un único intento automático por carga: nunca entra en bucle. */
+    silentPromise = requestToken(false)
+      .then(function (token) { return token; })
+      .catch(function () { return null; });
+    return silentPromise;
   }
 
   /* ------------------------------------------------------------------ */
@@ -377,8 +396,8 @@
       });
     }).then(function (res) {
       if (res.status === 401) {
-        accessToken = null;
-        tokenExpiresAt = 0;
+        dropToken();
+        writeMeta({ pendingSync: true });
         const err = new Error("Reconectar Drive");
         err.code = "auth_required";
         throw err;
@@ -546,13 +565,23 @@
 
   function disconnect() {
     clearToken();
-    writeMeta({ driveLinked: false, pendingSync: false, driveEmail: "" });
+    try { window.localStorage.removeItem(META_KEY); } catch (e) {}
     status("local");
+  }
+
+  function saveRemember(flag) {
+    writeMeta({ remember: Boolean(flag) });
   }
 
   function init(nextHandlers) {
     handlers = nextHandlers || null;
-    status(isLinked() ? "ok" : "local");
+    if (!isLinked()) { status("local"); return; }
+    if (!readMeta().remember) { status("ok"); return; }
+    trySilentRenew().then(function (token) {
+      if (!token) { status("reconnect"); return; }
+      status("ok");
+      if (handlers && typeof handlers.getKey === "function" && handlers.getKey()) syncNow(false);
+    });
   }
 
   window.RentOSDrive = {
@@ -583,6 +612,9 @@
     disconnect: disconnect,
     ensureToken: ensureToken,
     clearToken: clearToken,
+    trySilentRenew: trySilentRenew,
+    saveRemember: saveRemember,
+    hasToken: function () { return tokenIsFresh(); },
     findFile: findFile,
     downloadFile: downloadFile,
     uploadFile: uploadFile,
